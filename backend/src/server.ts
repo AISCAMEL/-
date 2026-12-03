@@ -59,6 +59,14 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       sttProvider: config.twilio.sttProvider,
       sttModel: config.twilio.sttModel,
     };
+    // Twilio署名検証まわり（着信が403で弾かれていないかの切り分け用・秘密値は出さない）。
+    out.twilio = {
+      validateSignature: config.twilio.validateSignature,
+      publicApiBaseUrl: config.publicApiBaseUrl,
+      expectedIncomingUrl: `${config.publicApiBaseUrl}/api/twilio/incoming-call`,
+      authTokenSet: Boolean(config.twilio.authToken),
+      accountSidSet: Boolean(config.twilio.accountSid),
+    };
     try {
       let toolCalled: string | null = null;
       const base = makeSchedulingRunner(tenantId, null);
