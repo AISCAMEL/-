@@ -52,6 +52,13 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     const { schedulingTools, makeSchedulingRunner } = await import('./ai/schedulingTools.js');
     const tenantId = config.demoTenantId;
     const out: Record<string, unknown> = { llm_provider: llmProvider };
+    // 現在の音声(TTS)・認識(STT)設定（通話が始まらない不具合の切り分け用）。
+    out.media = {
+      ttsProvider: config.twilio.ttsProvider,
+      ttsVoice: config.twilio.ttsVoice,
+      sttProvider: config.twilio.sttProvider,
+      sttModel: config.twilio.sttModel,
+    };
     try {
       let toolCalled: string | null = null;
       const base = makeSchedulingRunner(tenantId, null);
