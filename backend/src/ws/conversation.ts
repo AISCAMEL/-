@@ -31,11 +31,23 @@ function demoContext(): TenantContext {
   };
 }
 
+// --- 診断用：直近のWS処理イベントをメモリに保持（通話が繋がらない不具合の切り分け） ---
+const wsEvents: { t: string; msg: string }[] = [];
+function logWs(msg: string): void {
+  wsEvents.push({ t: new Date().toISOString(), msg });
+  while (wsEvents.length > 50) wsEvents.shift();
+}
+export function getWsEvents(): { t: string; msg: string }[] {
+  return wsEvents.slice(-50);
+}
+
 export async function registerConversationWs(app: FastifyInstance): Promise<void> {
   app.get('/ws/conversation', { websocket: true }, (socket: WebSocket) => {
     // 1接続 = 1通話。setup を受けて状態を確定する。
     let callSid = '';
     let sequence = 0;
+    logWs('ws OPEN (ConversationRelay connected)');
+    socket.on('error', (e: Error) => logWs('ws ERROR: ' + String(e?.message ?? e).slice(0, 120)));
 
     socket.on('message', async (data: Buffer) => {
       let msg: IncomingMsg;
@@ -51,6 +63,7 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
           callSid = m.callSid;
           const to = m.to ?? '';
           const from = m.from ?? '';
+          logWs(`setup callSid=${callSid} to=${to} from=${from}`);
 
           // アウトバウンド架電なら campaignId が渡る → 発信側プロンプトに切替。
           const campaignId = m.customParameters?.campaignId;
@@ -82,7 +95,8 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
             callSid: m.callSid,
             sessionId: m.sessionId ?? null,
             from, to,
-          }).catch(() => null);
+          }).catch((e) => { logWs('createCall ERROR: ' + String(e?.message ?? e).slice(0, 140)); return null; });
+          logWs(`setup done tenant=${tenant.companyName} callId=${callId ?? 'NULL'}`);
 
           putSession({
             callSid: m.callSid,
@@ -100,9 +114,10 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
 
         case 'prompt': {
           const m = msg as PromptMsg;
-          if (!m.voicePrompt) break;
+          if (!m.voicePrompt) { logWs('prompt EMPTY (STT空)'); break; }
           const session = getSession(callSid);
-          if (!session) break;
+          if (!session) { logWs('prompt but NO SESSION'); break; }
+          logWs(`prompt: "${m.voicePrompt.slice(0, 50)}"`);
 
           // 返答をストリーミング生成：トークンが届くたびに即発話（合間を最小化）。
           // Conversation Relay は last:false のtextを順次受け取り、届いた分から読み上げる。
@@ -112,6 +127,7 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
           );
           // 生成完了を通知（これで読み上げが確定する）。
           send(socket, { type: 'text', token: '', last: true });
+          logWs(`reply: "${(result.reply ?? '').slice(0, 50)}"`);
 
           // 文字起こしは発話を止めないよう、await せずに永続化（遅延の原因にしない）。
           if (session.callId) {
@@ -136,7 +152,8 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
       }
     });
 
-    socket.on('close', () => {
+    socket.on('close', (code: number) => {
+      logWs(`ws CLOSE code=${code} callSid=${callSid || '(none)'}`);
       app.log.info({ callSid }, 'ws closed');
     });
   });

@@ -52,6 +52,9 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     const { schedulingTools, makeSchedulingRunner } = await import('./ai/schedulingTools.js');
     const tenantId = config.demoTenantId;
     const out: Record<string, unknown> = { llm_provider: llmProvider };
+    // WS処理イベント（着信が会話サーバーに届いているか／どこで失敗したか）。
+    try { const { getWsEvents } = await import('./ws/conversation.js'); out.ws_events = getWsEvents(); }
+    catch (e) { out.ws_events_err = String(e); }
     // 現在の音声(TTS)・認識(STT)設定（通話が始まらない不具合の切り分け用）。
     out.media = {
       ttsProvider: config.twilio.ttsProvider,
