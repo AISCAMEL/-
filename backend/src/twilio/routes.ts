@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { config } from '../config.js';
 import { verifyTwilioSignature } from './signature.js';
 import { getSession, deleteSession } from './sessionStore.js';
@@ -10,10 +10,31 @@ import { billableMinutes, aiCostJpy, transferAddCostJpy } from '../billing/rates
 import { getCallerRule } from '../db/queries.js';
 import { getCampaignById } from '../outbound/repo.js';
 
-// TwiML 生成（ConversationRelay へ接続）。
-function buildConnectTwiml(greeting: string): string {
-  const wsUrl = `${config.publicWsBaseUrl}/ws/conversation`;
-  const action = `${config.publicApiBaseUrl}/api/twilio/connect-ended`;
+// 届いたリクエストから「自分の公開URL」を判定する。
+// Render等では PUBLIC_API_BASE_URL 未設定でも、Twilioがアクセスしてきた
+// ホスト名(x-forwarded-host/host)から正しい https/wss のURLを組み立てる。
+// これにより環境変数の設定漏れでも ConversationRelay が localhost を指さない。
+function publicBaseFromReq(req: FastifyRequest): { api: string; ws: string } {
+  const xfHost = req.headers['x-forwarded-host'];
+  const host = (Array.isArray(xfHost) ? xfHost[0] : xfHost) || req.headers.host || '';
+  const h = String(host).trim();
+  if (h && !/^(localhost|127\.0\.0\.1)/.test(h)) {
+    const xfProto = req.headers['x-forwarded-proto'];
+    const proto = (Array.isArray(xfProto) ? xfProto[0] : xfProto) || 'https';
+    const secure = String(proto).split(',')[0].trim() !== 'http';
+    return {
+      api: `${secure ? 'https' : 'http'}://${h}`,
+      ws: `${secure ? 'wss' : 'ws'}://${h}`,
+    };
+  }
+  // ホストが取れない場合のみ設定値にフォールバック。
+  return { api: config.publicApiBaseUrl, ws: config.publicWsBaseUrl };
+}
+
+// TwiML 生成（ConversationRelay へ接続）。base は publicBaseFromReq() で得た公開URL。
+function buildConnectTwiml(greeting: string, base: { api: string; ws: string }): string {
+  const wsUrl = `${base.ws}/ws/conversation`;
+  const action = `${base.api}/api/twilio/connect-ended`;
   // welcomeGreeting は属性値なので XML エスケープする。
   const greet = escapeXml(greeting);
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -72,7 +93,7 @@ export async function registerTwilioRoutes(app: FastifyInstance): Promise<void> 
     const greeting = rule?.action === 'greeting' && rule.message
       ? rule.message
       : (tenant?.greetingMessage ?? config.defaultGreeting);
-    return reply.send(buildConnectTwiml(greeting));
+    return reply.send(buildConnectTwiml(greeting, publicBaseFromReq(req)));
   });
 
   // アウトバウンド架電の TwiML。発信時にTwilioが取得する。campaign の opening で会話開始。
@@ -82,8 +103,9 @@ export async function registerTwilioRoutes(app: FastifyInstance): Promise<void> 
     const campaignId = (req.query as any)?.campaign ?? '';
     const campaign = await getCampaignById(campaignId).catch(() => null);
     const opening = campaign?.opening || 'お世話になっております。AIオペレーター24です。ご連絡のお電話です。';
-    const wsUrl = `${config.publicWsBaseUrl}/ws/conversation`;
-    const action = `${config.publicApiBaseUrl}/api/twilio/connect-ended`;
+    const base = publicBaseFromReq(req);
+    const wsUrl = `${base.ws}/ws/conversation`;
+    const action = `${base.api}/api/twilio/connect-ended`;
     reply.header('Content-Type', 'text/xml');
     return reply.send(`<?xml version="1.0" encoding="UTF-8"?>
 <Response>
