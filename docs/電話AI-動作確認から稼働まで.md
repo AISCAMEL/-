@@ -6,6 +6,21 @@
 
 ---
 
+## ⚠️ MUSE（テスト担当）への最重要指示：実電話テストは最小限に（費用がかかる）
+
+**050-1721-5674 への発信テストは、毎回お金がかかります**（Twilioの通話料 ＋ 音声TTS/STT ＋ Claudeの従量課金）。やみくもに何度もかけないこと。
+
+- **確認は「電話を使わない無料の方法」を最優先**：
+  1. `/health` と 診断URL `/api/debug/scheduling?key=diag2026` を**ブラウザで開くだけ**（無料）。
+  2. 会話の通し確認は、**サーバーのWSを直接叩くスクリプト（§2-3／電話不要・通話料ゼロ）**で行う。
+- **実電話は「最終確認」だけ**。回数は **1〜2回**、各 **30秒程度** に留める。連続で何十回もかけない。
+- **原因の切り分けも実電話は1回で十分**。1回かけたら診断URLの `ws_events` を読む（§3）。同じ確認のために何度もかけ直さない。
+- Render を Starter（常時起動）にする前後の確認も、まずスクリプトと診断URLで。実電話は最後に1回。
+
+> まとめ：**「ブラウザで診断URL」→「WS直接スクリプト」→（必要な時だけ）実電話1回**。この順を守れば費用はほぼゼロに抑えられる。
+
+---
+
 ## 0. 結論（いまの状態）
 
 - **バックエンド・AI会話・日程調整・DBは完全に正常**（直接テストで確認済み：WS接続→Claude応答→予約枠取得まで成功）。
@@ -60,6 +75,33 @@ https://aioperator-backend-eks8.onrender.com/api/debug/scheduling?key=diag2026
 - `recent_calls` → **直近の通話記録**。ここに「今かけた通話」が出るかが最重要。
 - `last_call.turns` → 直近通話の文字起こし（STTが拾った内容＝聞き取り精度の確認）。
 - `ws_events` → **着信〜WS処理の1ステップごとのログ**（下記）。
+
+### 2-3. 【電話不要・通話料ゼロ】会話を通しで確認するスクリプト
+サーバーのWSを直接叩いて、Claudeが応答するか・日程提案まで出るかを**電話をかけずに**確認できる。
+開発者が `backend/` で実行：
+
+```bash
+cd backend && npm install   # 初回のみ（ws パッケージ用）
+cat > wstest.mjs <<'JS'
+import WebSocket from 'ws';
+const ws = new WebSocket('wss://aioperator-backend-eks8.onrender.com/ws/conversation');
+ws.on('open', () => {
+  ws.send(JSON.stringify({ type:'setup', callSid:'WSTEST'+Date.now(), from:'+810000000000', to:'+815017215674' }));
+  // 会話を進めたい場合は voicePrompt を順に送る
+  setTimeout(() => ws.send(JSON.stringify({ type:'prompt', voicePrompt:'出張査定をお願いしたいです', last:true })), 2000);
+});
+let line='';
+ws.on('message', d => { const m=JSON.parse(d.toString()); if(m.type==='text'){ if(m.last){console.log('AI>',line); line='';} else line+=m.token; } });
+ws.on('error', e => console.log('ERR', e.message));
+setTimeout(() => { try{ws.close()}catch{}; process.exit(0); }, 20000);
+JS
+node wstest.mjs
+```
+- `AI> はい、お車の買取のご相談ですね…` のように**AIが日本語で応答**すれば、サーバー側は完全正常。
+- これで `recent_calls` にもテスト記録が残る（Twilio課金なし）。
+- ※ 社内プロキシ環境では `https-proxy-agent` 経由にする必要がある場合あり。通常のPCでは上記のままでOK。
+
+> **実電話の代わりにまずこれを使う。** 会話ロジック・プロンプト・日程調整の確認はすべて電話なしでできる。
 
 ---
 
