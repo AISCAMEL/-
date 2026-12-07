@@ -28,6 +28,7 @@ Muse がそのまま着手できるよう、スタック・DBスキーマ・コ�
 
 | # | 項目 | 既定の決定 |
 |---|---|---|
+| 0 | **取引区分（買い/売り）** | 車両金額がご請求側=**購入**／お支払側=**出品**。購入は固定11,550のみ・加盟店へ全額立替請求、出品は固定＋粗利5%（§3）【第1593回/第954回で確定】 |
 | 1 | 流札時の手数料 | **出品料(USS) ＋ 振込550 のみ**。落札11,000・粗利5%は付けない |
 | 2 | 仕入れの入力元 | **手入力**（将来：BUYMO在庫/仕入データから自動補完） |
 | 3 | 消費税 | 本部手数料は**税込**として扱い、請求書に**10%対象の税額を内訳表示**（インボイス対応・登録番号 T9380003004349 を印字） |
@@ -40,6 +41,7 @@ Muse がそのまま着手できるよう、スタック・DBスキーマ・コ�
 
 ```sql
 -- 列挙
+create type deal_kind     as enum ('購入','出品','流札');   -- 買い/売り/流れ
 create type line_status   as enum ('成約','流札');
 create type pay_status    as enum ('未請求','未入金','消込済');
 create type invoice_pay   as enum ('未入金','入金済');
@@ -81,12 +83,19 @@ create table settlement_line (
   car_name       text,
   body_no        text,                            -- 型式+車体番号
   model_year     text,
+  deal           deal_kind not null default '購入', -- 買い/売り/流れ（車両金額がご請求側=購入）
   status         line_status not null default '成約',
-  sale_price     integer default 0,               -- 成約金額(お支払 車両金額)
+  vehicle_price  integer default 0,               -- 車両金額（買い=ご請求/売り=お支払）
+  sale_price     integer default 0,               -- 成約金額（売り時のみ＝お支払車両金額）
   uss_shuppin    integer default 0,
   uss_seiyaku    integer default 0,
-  uss_rakusatsu  integer default 0,
-  uss_recycle    integer default 0,
+  uss_rakusatsu  integer default 0,               -- 落札料
+  uss_recycle    integer default 0,               -- R預託金（非課税）
+  uss_jizei      integer default 0,               -- 自税相当額
+  uss_rikusou    integer default 0,               -- 陸送代
+  uss_other      integer default 0,               -- その他
+  tax            integer default 0,               -- 消費税(10%対象分)
+  vehicle_total  integer default 0,               -- 車両分合計(税込)＝買い時の請求ベース
   partner_id     uuid references partner(id),     -- ★手入力
   purchase_cost  integer,                         -- ★手入力(仕入れ)
   gross_profit   integer,                         -- 自動
@@ -144,14 +153,24 @@ create index on invoice(payment_status);
 
 ```ts
 export const FEES = { rakusatsu: 11000, furikomi: 550, royaltyRate: 0.05 } as const;
+export const FIXED = FEES.rakusatsu + FEES.furikomi;    // 11,550
 
-/** 成約車：本部手数料＝固定(11,000+550)＋粗利×5% */
+/** 取引区分：精算書の車両金額がご請求側=買い / お支払側=売り */
+export type Deal = '購入' | '出品' | '流札';
+
+/** 売り（出品代行）：本部手数料＝固定(11,550)＋粗利×5%。加盟店へは手数料を請求 */
 export function calcSold(salePrice: number, purchaseCost: number) {
   const gross = salePrice - (purchaseCost ?? 0);
   const royalty = Math.round(Math.max(gross, 0) * FEES.royaltyRate);
-  const fixed = FEES.rakusatsu + FEES.furikomi;        // 11,550
-  const feeTotal = fixed + royalty;
-  return { gross, royalty, fixed, feeTotal, billAmount: feeTotal };
+  const feeTotal = FIXED + royalty;
+  return { gross, royalty, fixed: FIXED, feeTotal, billAmount: feeTotal };
+}
+
+/** 買い（購入代行）【第1593回で確定】：粗利5%なし。加盟店へは車両代金＋USS実費＋固定11,550の全額 */
+export function calcBuy(vehicleTotalInclTax: number) {
+  // vehicleTotalInclTax = 車両金額+R預託金+自税+落札料+陸送代+その他+消費税
+  const feeTotal = FIXED;
+  return { fixed: FIXED, feeTotal, billAmount: vehicleTotalInclTax + FIXED };
 }
 
 /** 流札車：出品料(USS実費)＋振込550。落札・粗利5%なし → 次週繰越 */
