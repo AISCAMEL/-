@@ -6,6 +6,7 @@ import { putSession, getSession } from '../twilio/sessionStore.js';
 import { resolveTenantByPhone, createCall, saveTranscriptLine } from '../db/index.js';
 import { getTenantAiContext } from '../db/queries.js';
 import { getCampaignById, getTargetByPhone } from '../outbound/repo.js';
+import { logEvent as logWs } from '../diag.js';
 import type { TenantContext } from '../types.js';
 
 // Twilio Conversation Relay から届くメッセージ種別（主要なもの）。
@@ -29,16 +30,6 @@ function demoContext(): TenantContext {
       { question: '営業時間を教えてください', answer: '営業時間は平日10時から18時までです。土日祝日はお休みです。', category: '営業案内' },
     ],
   };
-}
-
-// --- 診断用：直近のWS処理イベントをメモリに保持（通話が繋がらない不具合の切り分け） ---
-const wsEvents: { t: string; msg: string }[] = [];
-function logWs(msg: string): void {
-  wsEvents.push({ t: new Date().toISOString(), msg });
-  while (wsEvents.length > 50) wsEvents.shift();
-}
-export function getWsEvents(): { t: string; msg: string }[] {
-  return wsEvents.slice(-50);
 }
 
 export async function registerConversationWs(app: FastifyInstance): Promise<void> {

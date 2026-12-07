@@ -9,6 +9,7 @@ import { sendSlackNotification } from '../notify/slack.js';
 import { billableMinutes, aiCostJpy, transferAddCostJpy } from '../billing/rates.js';
 import { getCallerRule } from '../db/queries.js';
 import { getCampaignById } from '../outbound/repo.js';
+import { logEvent } from '../diag.js';
 
 // 届いたリクエストから「自分の公開URL」を判定する。
 // Render等では PUBLIC_API_BASE_URL 未設定でも、Twilioがアクセスしてきた
@@ -74,10 +75,14 @@ export async function registerTwilioRoutes(app: FastifyInstance): Promise<void> 
   // 着信。テナント別の挨拶文で ConversationRelay を開始する。
   app.post('/api/twilio/incoming-call', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, string>;
+    logEvent(`incoming-call HIT to=${body.To ?? ''} from=${body.From ?? ''} sid=${(body.CallSid ?? '').slice(0, 12)}`);
     if (!verifyTwilioSignature(req, body)) {
+      logEvent('incoming-call REJECTED (signature)');
       return reply.code(403).send('invalid signature');
     }
 
+    const base = publicBaseFromReq(req);
+    logEvent(`incoming-call TwiML ws=${base.ws}/ws/conversation`);
     const to = body.To ?? '';
     const from = body.From ?? '';
     const tenant = await resolveTenantByPhone(to).catch(() => null);
