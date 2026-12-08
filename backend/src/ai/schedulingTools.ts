@@ -2,8 +2,9 @@
 // 空き枠の確認(find_available_slots)と仮予約(book_appointment)を提供する。
 // 実データは Googleカレンダー＋内部予約（calendar/index.ts）から取得する。
 import type { ToolSpec, ToolRunner } from './llm.js';
-import { findSlots, book, calendarStatus } from '../calendar/index.js';
+import { findSlots, book, calendarStatus, findAppointments, changeStatus, getAppointment } from '../calendar/index.js';
 import { jstWallToDate, type Slot } from '../calendar/slots.js';
+import { logEvent } from '../diag.js';
 
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -71,10 +72,70 @@ export const schedulingTools: ToolSpec[] = [
       required: ['date', 'time'],
     },
   },
+  {
+    name: 'find_appointment',
+    description:
+      '既存の予約を検索する。キャンセルや日程変更の前に、必ずこれで対象の予約を特定する。お名前か電話番号で検索（分かれば日付も）。' +
+      '結果（日時・種別・お名前）をお客様に復唱して本人確認してから、キャンセル／変更に進むこと。',
+    input_schema: {
+      type: 'object',
+      properties: {
+        customer_name: { type: 'string', description: 'お名前' },
+        phone: { type: 'string', description: '電話番号' },
+        date: { type: 'string', description: '予約日 YYYY-MM-DD（任意）' },
+      },
+    },
+  },
+  {
+    name: 'cancel_appointment',
+    description:
+      '予約をキャンセルする（Googleカレンダーのイベントも削除し、DBも更新）。必ず先に find_appointment で特定し、' +
+      '日時・お名前を復唱してお客様の同意を得てから使う。お名前か電話番号は必須。該当が複数ある場合は候補を返すのでお客様に選んでもらう。',
+    input_schema: {
+      type: 'object',
+      properties: {
+        appointment_id: { type: 'string', description: 'find_appointmentで得たID（同一通話内で分かれば最優先で指定）' },
+        customer_name: { type: 'string', description: 'お名前' },
+        phone: { type: 'string', description: '電話番号' },
+        date: { type: 'string', description: '予約日 YYYY-MM-DD（任意）' },
+      },
+    },
+  },
+  {
+    name: 'reschedule_appointment',
+    description:
+      '予約の日程を変更する。旧予約を特定し、新しい日時で取り直す（旧イベントは削除され、新日時の1件だけが残る）。' +
+      '必ず先に find_appointment で特定し、新日時は find_available_slots で空きを確認してから、復唱確認のうえ使う。',
+    input_schema: {
+      type: 'object',
+      properties: {
+        appointment_id: { type: 'string', description: 'find_appointmentで得たID（同一通話内で分かれば最優先で指定）' },
+        customer_name: { type: 'string', description: 'お名前' },
+        phone: { type: 'string', description: '電話番号' },
+        new_date: { type: 'string', description: '新しい予約日 YYYY-MM-DD' },
+        new_time: { type: 'string', description: '新しい時刻 HH:MM（24時間制, JST）' },
+      },
+      required: ['new_date', 'new_time'],
+    },
+  },
 ];
 
 /** tenant・通話に紐づくツール実行関数を作る。 */
 export function makeSchedulingRunner(tenantId: string, callId: string | null): ToolRunner {
+  const run = runnerImpl(tenantId, callId);
+  return async (name, input) => {
+    const out = await run(name, input);
+    try {
+      const o = out as Record<string, unknown>;
+      const flag = ['booked', 'cancelled', 'rescheduled', 'found'].find((k) => k in o);
+      const summary = flag ? `${flag}=${o[flag]}${o.reason ? ' reason=' + o.reason : ''}` : (o.slots ? `slots=${(o.slots as unknown[]).length}` : 'ok');
+      logEvent(`tool ${name} -> ${summary}`);
+    } catch { /* ignore */ }
+    return out;
+  };
+}
+
+function runnerImpl(tenantId: string, callId: string | null): ToolRunner {
   return async (name, input) => {
     if (name === 'find_available_slots') {
       const start = typeof input?.date === 'string' && input.date ? input.date : ymdPlusDays(todayYmdJst(), 1);
@@ -132,6 +193,86 @@ export function makeSchedulingRunner(tenantId: string, callId: string | null): T
       };
     }
 
+    if (name === 'find_appointment') {
+      const rows = await findAppointments(tenantId, {
+        customer_name: input?.customer_name, phone: input?.phone, date: input?.date,
+      });
+      if (rows.length === 0) return { found: false, message: '該当するご予約が見つかりませんでした。' };
+      return { found: true, count: rows.length, appointments: rows.slice(0, 5).map(fmtAppt) };
+    }
+
+    if (name === 'cancel_appointment') {
+      const target = await resolveTarget(tenantId, input);
+      if (target.error) return { cancelled: false, ...target };
+      const done = await changeStatus(tenantId, target.appt.id, 'cancelled');
+      if (!done) return { cancelled: false, reason: 'error', message: 'キャンセル処理に失敗しました。' };
+      return {
+        cancelled: true,
+        when: labelJst(target.appt.start_at),
+        type: target.appt.type,
+        customer_name: target.appt.customer_name,
+        note: 'ご予約をキャンセルし、カレンダーからも削除しました。',
+      };
+    }
+
+    if (name === 'reschedule_appointment') {
+      const nd = String(input?.new_date ?? ''); const nt = String(input?.new_time ?? '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(nd) || !/^\d{1,2}:\d{2}$/.test(nt)) {
+        return { rescheduled: false, reason: 'invalid_datetime', message: '新しい日時の形式が不正です。' };
+      }
+      const target = await resolveTarget(tenantId, input);
+      if (target.error) return { rescheduled: false, ...target };
+      const old = target.appt;
+      // 先に新しい日時を確保してから旧予約を消す（新規が取れなければ旧を残す）。
+      let durationMin = 45;
+      try { durationMin = (await calendarStatus(tenantId)).appointment_duration_min || 45; } catch { /* default */ }
+      const startD = jstWallToDate(nd, nt);
+      const endD = new Date(startD.getTime() + durationMin * 60_000);
+      const nb = await book(tenantId, {
+        type: old.type ?? '出張査定',
+        title: `${old.type ?? '出張査定'}：${old.customer_name ?? ''}`.trim(),
+        customer_name: old.customer_name ?? null, phone_number: old.phone_number ?? null, note: old.note ?? null,
+        call_id: callId, source: 'ai_inbound_reschedule', status: 'tentative',
+        start_at: startD.toISOString(), end_at: endD.toISOString(),
+      });
+      if (!nb.ok) {
+        return { rescheduled: false, reason: nb.conflict ? 'conflict' : 'error', message: nb.error ?? 'その時間は予約できません。別の候補をご提案ください（旧予約はそのまま残しています）。' };
+      }
+      // 新規確保OK → 旧予約をキャンセル（Googleイベント削除）。
+      await changeStatus(tenantId, old.id, 'cancelled');
+      return {
+        rescheduled: true,
+        from: labelJst(old.start_at),
+        to: labelJst(startD.toISOString()),
+        customer_name: old.customer_name,
+        note: '日程を変更し、旧予約はカレンダーから削除しました。新しい日時の1件のみが残ります。',
+      };
+    }
+
     return { error: `unknown tool: ${name}` };
   };
+}
+
+// 予約候補をAIに返す形に整形。
+function fmtAppt(a: any): Record<string, unknown> {
+  return { id: a.id, when: labelJst(a.start_at), type: a.type ?? '査定', customer_name: a.customer_name ?? null, note: a.note ?? null };
+}
+
+// キャンセル/変更の対象予約を特定する。appointment_id 優先、無ければ氏名/電話で検索。
+// 返り値：{appt} または {error, reason, ...}
+async function resolveTarget(
+  tenantId: string,
+  input: any,
+): Promise<{ appt?: any; error?: boolean; reason?: string; candidates?: unknown[]; message?: string }> {
+  if (input?.appointment_id) {
+    const a = await getAppointment(tenantId, String(input.appointment_id));
+    if (a && a.status !== 'cancelled') return { appt: a };
+  }
+  if (!input?.customer_name && !input?.phone) {
+    return { error: true, reason: 'need_identity', message: 'お名前か電話番号で特定してください。' };
+  }
+  const rows = await findAppointments(tenantId, { customer_name: input?.customer_name, phone: input?.phone, date: input?.date });
+  if (rows.length === 0) return { error: true, reason: 'not_found', message: '該当するご予約が見つかりませんでした。' };
+  if (rows.length > 1) return { error: true, reason: 'multiple', candidates: rows.slice(0, 5).map(fmtAppt), message: 'ご予約が複数見つかりました。どちらか選んでいただいてください。' };
+  return { appt: rows[0] };
 }

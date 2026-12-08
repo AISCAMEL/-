@@ -145,6 +145,38 @@ export async function autoBook(tenantId: string, opts: AutoBookOpts): Promise<Bo
   return { ...r, slot: chosen };
 }
 
+// ISO(UTC) → JSTの YYYY-MM-DD
+function ymdJst(iso: string): string {
+  return new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
+}
+const normName = (s: unknown): string => String(s ?? '').replace(/[\s　]/g, '').toLowerCase();
+const normPhone = (s: unknown): string => String(s ?? '').replace(/\D/g, '');
+
+/**
+ * 既存予約を検索する（今後60日・cancelled除く）。氏名・電話・日付で絞り込む。
+ * キャンセル/変更時に対象を特定するために使う。
+ */
+export async function findAppointments(
+  tenantId: string,
+  opts: { customer_name?: string | null; phone?: string | null; date?: string | null; withinDays?: number },
+): Promise<any[]> {
+  const within = opts.withinDays ?? 60;
+  const now = new Date();
+  const fromIso = now.toISOString();
+  const toIso = new Date(now.getTime() + within * 24 * 3600_000).toISOString();
+  let rows = await listAppointments(tenantId, fromIso, toIso, false);
+  if (opts.customer_name) {
+    const q = normName(opts.customer_name);
+    if (q) rows = rows.filter((r) => { const n = normName(r.customer_name); return n && (n.includes(q) || q.includes(n)); });
+  }
+  if (opts.phone) {
+    const q = normPhone(opts.phone).slice(-10);
+    if (q) rows = rows.filter((r) => { const p = normPhone(r.phone_number).slice(-10); return p && (p.includes(q) || q.includes(p)); });
+  }
+  if (opts.date) rows = rows.filter((r) => ymdJst(r.start_at) === opts.date);
+  return rows;
+}
+
 /** 予約のステータス変更（confirmed/cancelled/done）。キャンセル時はGoogleイベントも削除。 */
 export async function changeStatus(tenantId: string, id: string, status: string): Promise<any | null> {
   const appt = await getAppointment(tenantId, id);
