@@ -72,10 +72,16 @@ function relayMediaAttrs(): string {
 
   if (config.twilio.sttProvider) parts.push(`transcriptionProvider="${escapeXml(config.twilio.sttProvider)}"`);
   if (config.twilio.sttModel) parts.push(`speechModel="${escapeXml(config.twilio.sttModel)}"`);
-  // 認識ヒント（業務必須語を優先認識。「査定→撮影」等の誤認対策）。
-  if (config.twilio.sttHints) parts.push(`hints="${escapeXml(config.twilio.sttHints)}"`);
-  // ElevenLabs：数字・記号を自然に読み上げる正規化（電話番号・日時の片言感を軽減）。
-  if (provider === 'ElevenLabs') parts.push(`elevenlabsTextNormalization="auto"`);
+  // 認識ヒント（hints）：ConversationRelayの接続失敗（通話が応答しない）事象の切り分けのため
+  // 既定で無効化。TWILIO_ENABLE_HINTS=true のときだけ付与する（有効化時は実電話で要確認）。
+  if (config.twilio.sttHints && process.env.TWILIO_ENABLE_HINTS === 'true') {
+    parts.push(`hints="${escapeXml(config.twilio.sttHints)}"`);
+  }
+  // elevenlabsTextNormalization は未確認属性のため無効化（接続失敗の原因の可能性）。
+  // 必要時は TWILIO_ENABLE_TTS_NORMALIZATION=true で付与（要実電話確認）。
+  if (provider === 'ElevenLabs' && process.env.TWILIO_ENABLE_TTS_NORMALIZATION === 'true') {
+    parts.push(`elevenlabsTextNormalization="auto"`);
+  }
   return parts.join(' ');
 }
 
