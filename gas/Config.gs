@@ -80,13 +80,17 @@ function getConfig() {
     USS_ROYALTY_RATE: 0.05,     // 粗利（成約金額−仕入れ）に対する本部手数料率＝5%
 
     // ── 請求書（加盟店向け）発行元情報 ──
+    //   確定様式：適格請求書（インボイス）／USS精算書と同粒度／A4横。見本 docs/請求書_確定様式_インボイス.html
     INV_ISSUER_NAME: "合同会社アイズ",
     INV_ISSUER_ZIP: "266-0026",
     INV_ISSUER_ADDR: "福島県いわき市四倉町細谷字大町1番",
     INV_ISSUER_TEL: "050-1722-3365",
     INV_ISSUER_FAX: "0246-38-4643",
+    INV_REG_NO: "T9380003004349",      // インボイス登録番号（請求書に印字）
     INV_BANK: "PayPay銀行　ビジネス営業部　普通　3196378",
     INV_BANK_HOLDER: "ド）アイズ　ダイヒョウシャイン　ヨシダイッペイ",
+    INV_PAYMENT_DUE_DAYS: 7,           // 支払期限＝発行日＋7日（確定）
+    INV_TAX_RATE: 0.10,                // 標準税率（委託手数料・車両等の10%対象）
     // 請求書PDFの出力先フォルダID（空欄ならマイドライブ直下 "USS請求書PDF"）
     INV_PDF_FOLDER_ID: "",
 
