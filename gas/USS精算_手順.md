@@ -41,7 +41,7 @@ USS_DECRYPT_MODE: "pdfco",  PDFCO_API_KEY: "xxxx",   // "none"ならCSV運用（
 // 手数料
 USS_FEE_RAKUSATSU: 11000,  USS_FEE_FURIKOMI: 550,  USS_ROYALTY_RATE: 0.05,
 // 請求書 発行元（合同会社アイズ）
-INV_ISSUER_TEL: "0246-38-4641",  INV_BANK: "PayPay銀行 … 普通 3196378", …
+INV_ISSUER_TEL: "050-1722-3365",  INV_BANK: "PayPay銀行 … 普通 3196378", …
 // 入金
 USS_BANK_CSV_FOLDER_ID: "",  USS_MATCH_TOLERANCE: 0,
 ```

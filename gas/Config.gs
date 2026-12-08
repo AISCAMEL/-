@@ -83,7 +83,7 @@ function getConfig() {
     INV_ISSUER_NAME: "合同会社アイズ",
     INV_ISSUER_ZIP: "266-0026",
     INV_ISSUER_ADDR: "福島県いわき市四倉町細谷字大町1番",
-    INV_ISSUER_TEL: "0246-38-4641",
+    INV_ISSUER_TEL: "050-1722-3365",
     INV_ISSUER_FAX: "0246-38-4643",
     INV_BANK: "PayPay銀行　ビジネス営業部　普通　3196378",
     INV_BANK_HOLDER: "ド）アイズ　ダイヒョウシャイン　ヨシダイッペイ",
