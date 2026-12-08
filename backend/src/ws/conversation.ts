@@ -100,6 +100,14 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
             orchestrator: new ConversationOrchestrator(tenant, outbound, { tenantId, callId }),
           });
           app.log.info({ callSid, from, to, tenant: tenant.companyName, outbound: Boolean(outbound) }, 'ws setup');
+
+          // 冒頭あいさつ：接続確立後に、会話と同じ音声・同じ経路で発話する。
+          // （welcomeGreeting属性を使わないことで「冒頭だけ別音声／頭切れ」を解消）
+          const greeting = (m.customParameters?.greeting ?? '').trim();
+          if (greeting) {
+            logWs(`greeting speak: "${greeting.slice(0, 40)}"`);
+            send(socket, { type: 'text', token: greeting, last: true });
+          }
           break;
         }
 

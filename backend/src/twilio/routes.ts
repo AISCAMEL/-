@@ -33,18 +33,19 @@ function publicBaseFromReq(req: FastifyRequest): { api: string; ws: string } {
 }
 
 // TwiML 生成（ConversationRelay へ接続）。base は publicBaseFromReq() で得た公開URL。
+// 冒頭あいさつは welcomeGreeting 属性では喋らせない（別音声・頭切れ・キャッシュの原因）。
+// 代わりに greeting を Parameter で渡し、接続確立後に会話サーバー(WS)が
+// 同じ音声・同じ経路で発話する（声の統一＆頭切れ防止）。
 function buildConnectTwiml(greeting: string, base: { api: string; ws: string }): string {
   const wsUrl = `${base.ws}/ws/conversation`;
   const action = `${base.api}/api/twilio/connect-ended`;
-  // 冒頭の音声切れ対策：先頭に短い受け語を足して、頭が少し欠けても名乗り本体が守られるようにする。
-  // （接続直後はTTSの立ち上がりで先頭が欠けやすいため、捨て語を前置きする）
-  const lead = /^(はい|もしもし)/.test(greeting) ? '' : 'はい、';
-  // welcomeGreeting は属性値なので XML エスケープする。
-  const greet = escapeXml(lead + greeting);
+  const greet = escapeXml(greeting);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect action="${action}">
-    <ConversationRelay url="${wsUrl}" welcomeGreeting="${greet}" language="ja-JP" ${relayMediaAttrs()} interruptible="any" />
+    <ConversationRelay url="${wsUrl}" language="ja-JP" ${relayMediaAttrs()} interruptible="any">
+      <Parameter name="greeting" value="${greet}" />
+    </ConversationRelay>
   </Connect>
 </Response>`;
 }
@@ -115,11 +116,13 @@ export async function registerTwilioRoutes(app: FastifyInstance): Promise<void> 
     const wsUrl = `${base.ws}/ws/conversation`;
     const action = `${base.api}/api/twilio/connect-ended`;
     reply.header('Content-Type', 'text/xml');
+    // 冒頭の opening も welcomeGreeting ではなく Parameter 経由でWSから発話（声の統一）。
     return reply.send(`<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect action="${action}">
-    <ConversationRelay url="${wsUrl}" welcomeGreeting="${escapeXml(opening)}" language="ja-JP" ${relayMediaAttrs()} interruptible="any">
+    <ConversationRelay url="${wsUrl}" language="ja-JP" ${relayMediaAttrs()} interruptible="any">
       <Parameter name="campaignId" value="${escapeXml(campaignId)}" />
+      <Parameter name="greeting" value="${escapeXml(opening)}" />
     </ConversationRelay>
   </Connect>
 </Response>`);
