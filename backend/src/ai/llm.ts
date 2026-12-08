@@ -160,9 +160,12 @@ export async function chatAgentStream(
   const { system, convo } = splitForClaude(messages);
   const msgs: Anthropic.MessageParam[] = convo.map((m) => ({ role: m.role, content: m.content }));
   let finalText = '';
-  let emitted = false;
+  let spokeFiller = false;
   try {
     // 最大4ステップ（ツール→応答）までで打ち切り、無限ループを防ぐ。
+    // 重要：ツールを呼ぶ「中間ターン」のテキスト（途中経過・独り言・ツール名・再試行の実況）は
+    // 発話しない。各ターンのテキストはいったんバッファし、ツール要求が無い「最終ターン」のテキスト
+    // だけをサニタイズして発話する。中間は固定の「少々お待ちください」だけを一度流す。
     for (let step = 0; step < 4; step++) {
       const stream = anthropic.messages.stream({
         model: config.anthropic.model,
@@ -172,12 +175,21 @@ export async function chatAgentStream(
         tools: tools as unknown as Anthropic.Tool[],
         thinking: { type: 'disabled' },
       });
-      stream.on('text', (t: string) => { finalText += t; emitted = true; onDelta(t); });
+      let stepText = '';
+      stream.on('text', (t: string) => { stepText += t; }); // バッファのみ（まだ発話しない）
       const final = await stream.finalMessage();
       const toolUses = final.content.filter(
         (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use',
       );
-      if (toolUses.length === 0) break;
+      if (toolUses.length === 0) {
+        // 最終ターン：内部用語を除去したうえで、ここだけ発話する。
+        finalText = sanitizeSpeech(stepText);
+        if (finalText) onDelta(finalText);
+        break;
+      }
+      // 中間ターン：モデルのテキスト(stepText)は発話しない。
+      // 処理に時間がかかるので、繋ぎの定型句だけ一度流す（無音回避）。
+      if (!spokeFiller) { onDelta('少々お待ちください。'); spokeFiller = true; }
       // アシスタントのツール要求を会話に積む。
       msgs.push({ role: 'assistant', content: final.content });
       // 各ツールを実行し、結果をまとめて返す。
@@ -193,10 +205,24 @@ export async function chatAgentStream(
     return finalText || null;
   } catch (err) {
     console.error('[llm] chatAgentStream failed:', err);
-    // まだ何も喋っていなければ、ツール無しで素直に返答を試みる。
-    if (!emitted) return chatTextStream(messages, onDelta, maxTokens);
+    // まだ発話していなければ、ツール無しで素直に返答を試みる。
+    if (!spokeFiller && !finalText) return chatTextStream(messages, onDelta, maxTokens);
     return finalText || null;
   }
+}
+
+// 発話テキストの保険的サニタイズ：ツール名・内部識別子を含む文を除去する。
+// 本来は中間ターンを発話しないことで防げるが、最終ターンに内部用語が混じった場合の保険。
+function sanitizeSpeech(text: string): string {
+  if (!text) return text;
+  const internal = /(find_available_slots|book_appointment|find_appointment|cancel_appointment|reschedule_appointment|appointment_id|tool_use|ツールを(?:呼|実行)|ID指定|ID を指定|IDを指定|再試行|リトライ|パラメータ|関数)/i;
+  // 句点・改行で文に分割し、内部用語を含む文を落とす。
+  const parts = text.split(/(?<=[。！？\n])/);
+  const kept = parts.filter((s) => s.trim() && !internal.test(s));
+  const out = kept.join('').trim();
+  // すべて落ちてしまった場合は安全な定型句にフォールバック（無言を避ける）。
+  if (!out) return '承知しました。';
+  return out;
 }
 
 /**
