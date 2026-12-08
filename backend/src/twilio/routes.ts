@@ -72,6 +72,10 @@ function relayMediaAttrs(): string {
 
   if (config.twilio.sttProvider) parts.push(`transcriptionProvider="${escapeXml(config.twilio.sttProvider)}"`);
   if (config.twilio.sttModel) parts.push(`speechModel="${escapeXml(config.twilio.sttModel)}"`);
+  // 認識ヒント（業務必須語を優先認識。「査定→撮影」等の誤認対策）。
+  if (config.twilio.sttHints) parts.push(`hints="${escapeXml(config.twilio.sttHints)}"`);
+  // ElevenLabs：数字・記号を自然に読み上げる正規化（電話番号・日時の片言感を軽減）。
+  if (provider === 'ElevenLabs') parts.push(`elevenlabsTextNormalization="auto"`);
   return parts.join(' ');
 }
 

@@ -45,6 +45,13 @@ export const config = {
     //   例) TWILIO_STT_PROVIDER=Deepgram / TWILIO_STT_MODEL=nova-3
     sttProvider: process.env.TWILIO_STT_PROVIDER ?? 'Google',
     sttModel: process.env.TWILIO_STT_MODEL ?? '',
+    // 音声認識のヒント語彙（ConversationRelayのhints属性）。業務必須語を優先認識させる。
+    // 「査定→撮影」等の誤認対策。カンマ区切り。環境変数で上書き可能。
+    sttHints: process.env.TWILIO_STT_HINTS ??
+      '査定,出張査定,持込査定,オンライン査定,買取,買い取り,売却,見積もり,買取査定,' +
+      'BUYMO,バイモ,吉田,一平,いわき市,四倉町,' +
+      'プリウス,アクア,フィット,セレナ,ヴォクシー,ノア,アルファード,ハリアー,ランドクルーザー,軽自動車,' +
+      '年式,走行距離,車検,ローン残債',
   },
 
   openai: {
