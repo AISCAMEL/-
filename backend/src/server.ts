@@ -55,6 +55,20 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     // 着信・WS処理イベント（着信が会話サーバーに届いているか／どこで失敗したか）。
     try { const { getEvents } = await import('./diag.js'); out.ws_events = getEvents(); }
     catch (e) { out.ws_events_err = String(e); }
+    // 現在のテナント設定ダンプ（会社名・業種・名乗り・方針・FAQ・査定種別が何になっているか）。
+    try {
+      const { resolveTenantByPhone } = await import('./db/index.js');
+      const t = await resolveTenantByPhone('+815017215674');
+      out.tenant = t ? {
+        companyName: t.companyName,
+        industry: t.industry,
+        greeting: t.greetingMessage,
+        aiInstructions: (t.aiInstructions ?? '').slice(0, 400),
+        receptionTypes: t.receptionTypes,
+        faqCount: t.faqs.length,
+        faqQuestions: t.faqs.map((f) => f.question),
+      } : null;
+    } catch (e) { out.tenant_err = String(e); }
     // 現在の音声(TTS)・認識(STT)設定（通話が始まらない不具合の切り分け用）。
     out.media = {
       ttsProvider: config.twilio.ttsProvider,
