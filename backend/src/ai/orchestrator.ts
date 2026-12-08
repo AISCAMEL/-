@@ -20,6 +20,7 @@ export class ConversationOrchestrator {
   private readonly history: TranscriptLine[] = [];
   private extracted: ExtractedFields = { ...EMPTY_EXTRACTED };
   private lastResult: AiTurnResult | null = null;
+  private endCallRequested = false; // end_call ツールで通話終了が要求されたか
 
   // outbound を渡すと「電話をかける側」のプロンプトに切り替わる。
   // runtime にDB上のtenantId/callIdを渡すと、着信時にスケジューリング用ツールを有効化する。
@@ -62,11 +63,13 @@ export class ConversationOrchestrator {
           content: l.message,
         })),
       ];
-      // DB上のtenantIdがあれば、空き確認・仮予約ツールを使えるようにする。
+      // DB上のtenantIdがあれば、空き確認・仮予約・通話終了ツールを使えるようにする。
       const tid = this.runtime?.tenantId;
       if (tid) {
-        const runner = makeSchedulingRunner(tid, this.runtime?.callId ?? null);
+        const signals = { endCall: false };
+        const runner = makeSchedulingRunner(tid, this.runtime?.callId ?? null, signals);
         reply = await chatAgentStream(messages, schedulingTools, runner, onDelta);
+        if (signals.endCall) this.endCallRequested = true;
       } else {
         reply = await chatTextStream(messages, onDelta);
       }
@@ -88,15 +91,18 @@ export class ConversationOrchestrator {
     const wantsHuman = /担当者と|担当の方|人と話|責任者|オペレーター|クレーム/.test(text);
     const canTransfer = Boolean(this.ctx.humanTransferEnabled && this.ctx.transferPhoneNumber);
     const should_transfer = wantsHuman && canTransfer;
+    // end_call ツールが呼ばれたターンのみ通話終了（営業お断り後／用件完了の締め後）。
+    const should_end_call = this.endCallRequested;
     if (!this.lastResult) {
       this.lastResult = {
         reply, intent: 'other', state: 'initial', extracted: this.extracted,
-        should_transfer, should_end_call: false, next_action: null, confidence: 0.5,
+        should_transfer, should_end_call, next_action: null, confidence: 0.5,
       };
     } else {
       this.lastResult.should_transfer = this.lastResult.should_transfer || should_transfer;
+      this.lastResult.should_end_call = this.lastResult.should_end_call || should_end_call;
     }
-    return { reply, should_transfer, should_end_call: false };
+    return { reply, should_transfer, should_end_call };
   }
 
   get transcript(): TranscriptLine[] {

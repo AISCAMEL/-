@@ -127,9 +127,14 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
             void saveTranscriptLine(cid, tid, { speaker: 'ai', message: result.reply }, sequence++).catch(() => {});
           }
 
-          // 転送指示があれば end して TwiML 側の転送に委ねる、または通話終了。
-          if (result.should_transfer || result.should_end_call) {
+          // 転送指示があれば end して TwiML 側の転送に委ねる。
+          if (result.should_transfer) {
             send(socket, { type: 'end' });
+          } else if (result.should_end_call) {
+            // 通話終了（営業お断り後／用件完了の締め後）。締めの発話が切れないよう
+            // 少し待ってから end を送る。
+            logWs('end_call requested -> ending after farewell');
+            setTimeout(() => send(socket, { type: 'end' }), 3500);
           }
           break;
         }

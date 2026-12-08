@@ -118,11 +118,26 @@ export const schedulingTools: ToolSpec[] = [
       required: ['new_date', 'new_time'],
     },
   },
+  {
+    name: 'end_call',
+    description:
+      '通話を終了する。使う場面は2つだけ：(1) 営業・勧誘の電話を丁寧にお断りした後、(2) お客様のご用件が全て済み、まとめ・確認・お見送りの挨拶（「本日はお電話ありがとうございました」等）まで述べた後。' +
+      'お客様のご用件がまだ残っている場合や、確認の途中では絶対に使わない。このツールを呼ぶターンでは、締めの挨拶を言い切ってから呼ぶこと。',
+    input_schema: {
+      type: 'object',
+      properties: {
+        reason: { type: 'string', description: '終了理由（例: 営業電話のお断り / 用件完了）' },
+      },
+    },
+  },
 ];
 
-/** tenant・通話に紐づくツール実行関数を作る。 */
-export function makeSchedulingRunner(tenantId: string, callId: string | null): ToolRunner {
-  const run = runnerImpl(tenantId, callId);
+// 通話制御のシグナル（end_call で通話終了を要求する等）。orchestrator が各ターンで読み取る。
+export interface CallSignals { endCall: boolean; }
+
+/** tenant・通話に紐づくツール実行関数を作る。signals にend_call等の要求を書き込む。 */
+export function makeSchedulingRunner(tenantId: string, callId: string | null, signals?: CallSignals): ToolRunner {
+  const run = runnerImpl(tenantId, callId, signals);
   return async (name, input) => {
     const out = await run(name, input);
     try {
@@ -135,8 +150,12 @@ export function makeSchedulingRunner(tenantId: string, callId: string | null): T
   };
 }
 
-function runnerImpl(tenantId: string, callId: string | null): ToolRunner {
+function runnerImpl(tenantId: string, callId: string | null, signals?: CallSignals): ToolRunner {
   return async (name, input) => {
+    if (name === 'end_call') {
+      if (signals) signals.endCall = true;
+      return { ended: true };
+    }
     if (name === 'find_available_slots') {
       const start = typeof input?.date === 'string' && input.date ? input.date : ymdPlusDays(todayYmdJst(), 1);
       const within = 14;

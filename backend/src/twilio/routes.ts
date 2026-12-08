@@ -36,8 +36,11 @@ function publicBaseFromReq(req: FastifyRequest): { api: string; ws: string } {
 function buildConnectTwiml(greeting: string, base: { api: string; ws: string }): string {
   const wsUrl = `${base.ws}/ws/conversation`;
   const action = `${base.api}/api/twilio/connect-ended`;
+  // 冒頭の音声切れ対策：先頭に短い受け語を足して、頭が少し欠けても名乗り本体が守られるようにする。
+  // （接続直後はTTSの立ち上がりで先頭が欠けやすいため、捨て語を前置きする）
+  const lead = /^(はい|もしもし)/.test(greeting) ? '' : 'はい、';
   // welcomeGreeting は属性値なので XML エスケープする。
-  const greet = escapeXml(greeting);
+  const greet = escapeXml(lead + greeting);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect action="${action}">
