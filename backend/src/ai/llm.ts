@@ -187,6 +187,17 @@ export async function chatAgentStream(
         if (finalText) onDelta(finalText);
         break;
       }
+      // end_call（通話終了）を含むターンは特別扱い：このターンのテキスト（お断り／お見送りの
+      // 言葉）がそのまま締めになるので、発話してからツールを実行し、ループを打ち切る。
+      const terminal = toolUses.some((t) => t.name === 'end_call');
+      if (terminal) {
+        finalText = sanitizeSpeech(stepText);
+        if (finalText) onDelta(finalText);
+        for (const tu of toolUses) {
+          try { await runTool(tu.name, tu.input); } catch (e) { console.error('[llm] end tool failed:', e); }
+        }
+        break;
+      }
       // 中間ターン：モデルのテキスト(stepText)は発話しない。
       // 処理に時間がかかるので、繋ぎの定型句だけ一度流す（無音回避）。
       if (!spokeFiller) { onDelta('少々お待ちください。'); spokeFiller = true; }
