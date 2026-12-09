@@ -112,7 +112,19 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
         `select id, started_at, from_number from calls where tenant_id = $1 order by started_at desc nulls last limit 5`,
         [tenantId],
       );
-      out.recent_calls = calls.map((c) => ({ started_at: c.started_at, from: c.from_number }));
+      // 直近5件すべての文字起こしを添付（テストで上書きされても実通話を追える）。
+      out.recent_calls = [];
+      for (const c of calls) {
+        const ls = await query<{ speaker: string; message: string }>(
+          `select speaker, message from transcripts where call_id = $1 order by sequence`,
+          [c.id],
+        );
+        out.recent_calls.push({
+          started_at: c.started_at,
+          from: c.from_number,
+          turns: ls.map((l) => ({ who: l.speaker, text: scrub(l.message).slice(0, 200) })),
+        });
+      }
       // 最新の通話の文字起こし（STTが何を拾ったか）。
       if (calls[0]) {
         const lines = await query<{ speaker: string; message: string }>(
