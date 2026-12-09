@@ -14,7 +14,7 @@
 
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="index.html">
+    <a class="brand" href="auc-agent.html">
       <span class="logo">A</span>
       <span>AUC-AGENT<small>CAR AUCTION AGENT</small></span>
     </a>
@@ -191,7 +191,7 @@
   // 会員限定：未ログインはログインへ
   if (!AucAuth.current()) { location.href = "login.html"; }
   document.getElementById("logoutBtn").onclick = function (e) {
-    e.preventDefault(); AucAuth.logout(); location.href = "index.html";
+    e.preventDefault(); AucAuth.logout(); location.href = "auc-agent.html";
   };
 </script>
 </body>

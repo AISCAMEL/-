@@ -14,13 +14,13 @@
 
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="index.html">
+    <a class="brand" href="auc-agent.html">
       <span class="logo">A</span>
       <span>AUC-AGENT<small>CAR AUCTION AGENT</small></span>
     </a>
     <nav class="nav">
-      <a class="nav-link" href="index.html#simulator">料金シミュレーション</a>
-      <a class="nav-link" href="index.html">サービス</a>
+      <a class="nav-link" href="auc-agent.html#simulator">料金シミュレーション</a>
+      <a class="nav-link" href="auc-agent.html">サービス</a>
       <a class="btn btn-ghost btn-sm" href="#" id="logoutBtn">ログアウト</a>
     </nav>
   </div>
@@ -53,8 +53,8 @@
         <a href="#quote">📈 相場見積り</a>
         <a href="#hiroba">🔑 車ひろばログイン</a>
         <a href="manual.html">📖 出品マニュアル</a>
-        <a href="index.html#simulator">🧮 料金シミュレーション</a>
-        <a href="index.html">🏠 トップへ</a>
+        <a href="auc-agent.html#simulator">🧮 料金シミュレーション</a>
+        <a href="auc-agent.html">🏠 トップへ</a>
       </nav>
     </aside>
 
@@ -306,7 +306,7 @@
   document.getElementById("avatar").textContent = (user.name || "G").charAt(0);
 
   document.getElementById("logoutBtn").onclick = function (e) {
-    e.preventDefault(); AucAuth.logout(); location.href = "index.html";
+    e.preventDefault(); AucAuth.logout(); location.href = "auc-agent.html";
   };
 
   // --- ステータス表示の対応表（購入＋出品） ---
