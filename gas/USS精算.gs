@@ -85,10 +85,13 @@ function setupUss() {
   ]);
 
   var pm = ensureSheet_(ss, cfg.SHEET_PARTNER, [
-    "加盟店名", "〒", "住所", "敬称", "メール", "備考"
+    "加盟店コード", "加盟店名", "〒", "住所", "敬称", "担当者", "TEL", "メール",
+    "振込先銀行", "支店", "預金種別", "口座番号", "口座名義", "登録番号", "備考"
   ]);
   if (pm.getLastRow() === 1) {
-    pm.appendRow(["フロックス", "266-0026", "", "御中", "", "サンプル。実際の住所を入力してください"]);
+    // 既知の加盟店（請求書見本より）。住所・口座は実データを入力してください。
+    pm.appendRow(["P001", "フロックス", "266-0026", "", "御中", "", "", "",
+      "", "", "普通", "", "", "", "※住所・振込先口座は要入力（売りのお支払いに使用）"]);
   }
 
   SpreadsheetApp.flush();
@@ -610,16 +613,31 @@ function buildNumberFormats_(fromRow, toRow) {
   return formats;
 }
 
-/** 加盟店マスタから宛先情報を引く */
-function lookupPartner_(ss, cfg, name) {
+/**
+ * 加盟店マスタから宛先・連絡先・振込先口座を引く（ヘッダ名でマッピング＝列順変更に強い）。
+ * 加盟店名 または 加盟店コード で一致。
+ */
+function lookupPartner_(ss, cfg, nameOrCode) {
+  var res = { code: "", name: nameOrCode, zip: "", addr: "", title: "御中",
+    contact: "", tel: "", email: "", bank: "", branch: "", acctType: "", acctNo: "", acctName: "", regNo: "" };
   var pm = ss.getSheetByName(cfg.SHEET_PARTNER);
-  var res = { name: name, zip: "", addr: "", title: "御中" };
   if (!pm || pm.getLastRow() < 2) return res;
-  var rows = pm.getRange(2, 1, pm.getLastRow() - 1, 4).getValues();
-  for (var i = 0; i < rows.length; i++) {
-    if (String(rows[i][0]).trim() === String(name).trim()) {
-      res.name = rows[i][0]; res.zip = rows[i][1]; res.addr = rows[i][2];
-      res.title = rows[i][3] || "御中";
+  var headers = pm.getRange(1, 1, 1, pm.getLastColumn()).getValues()[0];
+  var col = function (name) { return headers.indexOf(name); };
+  var map = {
+    code: col("加盟店コード"), name: col("加盟店名"), zip: col("〒"), addr: col("住所"),
+    title: col("敬称"), contact: col("担当者"), tel: col("TEL"), email: col("メール"),
+    bank: col("振込先銀行"), branch: col("支店"), acctType: col("預金種別"),
+    acctNo: col("口座番号"), acctName: col("口座名義"), regNo: col("登録番号")
+  };
+  var data = pm.getRange(2, 1, pm.getLastRow() - 1, pm.getLastColumn()).getValues();
+  var key = String(nameOrCode).trim();
+  for (var i = 0; i < data.length; i++) {
+    var nm = map.name >= 0 ? String(data[i][map.name]).trim() : "";
+    var cd = map.code >= 0 ? String(data[i][map.code]).trim() : "";
+    if (nm === key || (cd && cd === key)) {
+      Object.keys(map).forEach(function (k) { if (map[k] >= 0) res[k] = data[i][map[k]]; });
+      res.title = res.title || "御中";
       break;
     }
   }

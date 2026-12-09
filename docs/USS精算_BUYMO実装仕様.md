@@ -49,14 +49,24 @@ create type pay_status    as enum ('未請求','未入金','消込済');
 create type invoice_pay   as enum ('未入金','入金済');
 create type match_status  as enum ('消込済','未マッチ');
 
--- 加盟店マスタ
+-- 加盟店マスタ（宛先＋連絡先＋振込先口座：売りのお支払いに使用）
 create table partner (
   id          uuid primary key default gen_random_uuid(),
+  code        text unique,                  -- 加盟店コード（例 P001）
   name        text not null unique,
   zip         text,
   address     text,
   title       text not null default '御中',
+  contact     text,                         -- 担当者
+  tel         text,
   email       text,
+  bank_name   text,                         -- 振込先銀行（売り精算の支払先）
+  bank_branch text,                         -- 支店
+  acct_type   text,                         -- 預金種別（普通/当座）
+  acct_no     text,                         -- 口座番号
+  acct_name   text,                         -- 口座名義
+  reg_no      text,                         -- インボイス登録番号（任意）
+  note        text,
   created_at  timestamptz not null default now()
 );
 
