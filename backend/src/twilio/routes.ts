@@ -43,7 +43,7 @@ function buildConnectTwiml(greeting: string, base: { api: string; ws: string }):
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect action="${action}">
-    <ConversationRelay url="${wsUrl}" language="ja-JP" ${relayMediaAttrs()} interruptible="any" dtmfDetection="true">
+    <ConversationRelay url="${wsUrl}" language="ja-JP" ${relayMediaAttrs()} interruptible="any">
       <Parameter name="greeting" value="${greet}" />
     </ConversationRelay>
   </Connect>
