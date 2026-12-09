@@ -185,6 +185,14 @@ function runnerImpl(tenantId: string, callId: string | null, signals?: CallSigna
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{1,2}:\d{2}$/.test(time)) {
         return { booked: false, reason: 'invalid_datetime', message: '日付か時刻の形式が不正です。' };
       }
+      // 出張査定は土日のみ（当店都合）。平日は予約させず、オンライン/来店へ誘導する。
+      const apptType = String(input?.type ?? '出張査定');
+      if (/出張/.test(apptType)) {
+        const dow = new Date(`${date}T12:00:00+09:00`).getUTCDay(); // 0=日,6=土
+        if (dow >= 1 && dow <= 5) {
+          return { booked: false, reason: 'visit_weekday_not_allowed', message: '出張査定は土日のみです。平日はオンライン査定か来店をご案内し、出張の場合は土日の空き枠を提案してください。' };
+        }
+      }
       let durationMin = 45;
       try { durationMin = (await calendarStatus(tenantId)).appointment_duration_min || 45; } catch { /* default */ }
       const startD = jstWallToDate(date, time);
