@@ -33,7 +33,7 @@ Muse がそのまま着手できるよう、スタック・DBスキーマ・コ�
 | 2 | 仕入れの入力元 | **手入力**（将来：BUYMO在庫/仕入データから自動補完） |
 | 3 | 消費税 | 本部手数料は**税込**として扱い、請求書に**10%対象の税額を内訳表示**（インボイス対応・登録番号 T9380003004349 を印字） |
 | 4 | USS会員口座 | BUYMOで**繰越・入金・支払・差引・次週繰越まで管理**（参照＋消込） |
-| 5 | 請求書様式【確定】 | **適格請求書（インボイス）／USS精算書と同粒度／A4横**。見本：`docs/請求書_確定様式_インボイス.html`（下記§4.3） |
+| 5 | 帳票様式【確定】 | **買い＝御請求書**（加盟店→アイズ・見本 `docs/請求書_確定様式_インボイス.html`）／**売り＝出品精算書(お支払明細)**（アイズ→加盟店・見本 `docs/請求書_確定様式_出品精算_売り.html`）。ともにインボイス対応・精算書粒度・A4横 |
 | 6 | 支払期限【確定】 | **発行日＋7日**（`INV_PAYMENT_DUE_DAYS=7`） |
 | 7 | 前回繰越（不足）【確定】 | 前回請求の**未入金残額を今回請求へ自動加算**（入金消し込みの残額）。お支払金額合計＝今回ご請求＋前回繰越 |
 
@@ -160,12 +160,16 @@ export const FIXED = FEES.rakusatsu + FEES.furikomi;    // 11,550
 /** 取引区分：精算書の車両金額がご請求側=買い / お支払側=売り */
 export type Deal = '購入' | '出品' | '流札';
 
-/** 売り（出品代行）：本部手数料＝固定(11,550)＋粗利×5%。加盟店へは手数料を請求 */
-export function calcSold(salePrice: number, purchaseCost: number) {
+/** 売り（出品代行）：帳票＝お支払明細（アイズ→加盟店）。本部手数料＝固定(11,550)＋粗利×5%
+ *  payIn    = 成約金額＋R預託金＋消費税（加盟店へ渡る受取原資・税込）
+ *  ussCost  = 出品料＋成約料＋落札料＋消費税（加盟店負担のUSS実費・税込）
+ *  payout   = payIn − ussCost − 本部手数料(税込) ＝ 加盟店へお支払いする額 */
+export function calcSold(salePrice: number, purchaseCost: number, payIn: number, ussCost: number) {
   const gross = salePrice - (purchaseCost ?? 0);
   const royalty = Math.round(Math.max(gross, 0) * FEES.royaltyRate);
-  const feeTotal = FIXED + royalty;
-  return { gross, royalty, fixed: FIXED, feeTotal, billAmount: feeTotal };
+  const feeTotal = FIXED + royalty;                    // 本部手数料(税込)
+  const payout = payIn - ussCost - feeTotal;           // 加盟店へのお支払額
+  return { gross, royalty, fixed: FIXED, feeTotal, payout };
 }
 
 /** 買い（購入代行）【第1593回で確定】：粗利5%なし。加盟店へは車両代金＋USS実費＋固定11,550の全額 */
