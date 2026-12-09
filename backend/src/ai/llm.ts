@@ -252,9 +252,13 @@ function speakPhoneNumbers(text: string): string {
 function sanitizeSpeech(text: string): string {
   if (!text) return text;
   const internal = /(find_available_slots|book_appointment|find_appointment|cancel_appointment|reschedule_appointment|appointment_id|tool_use|ツールを(?:呼|実行)|ID指定|ID を指定|IDを指定|再試行|リトライ|パラメータ|関数)/i;
-  // 句点・改行で文に分割し、内部用語を含む文を落とす。
+  // AIの内部判断・メタ説明を含む文も落とす（例「これは営業・勧誘と判断します」
+  //「紛らわしい点はないので…終話します」等が声に出るのを防ぐ）。お客様向けの
+  //「お断りしております」等は残す（「終話」「判断し」「紛らわし」はメタ専用語）。
+  const meta = /(と判断し|判断します|判断しました|終話|紛らわし|営業・勧誘|営業や勧誘|勧誘の電話|お断りして(?:、)?(?:終話|対応)|丁寧にお断りし(?:て|ます)|ふりをし|ふりで|と思われ(?:ます|る)|の電話と|内部的に|システム上|次のように|以下のように)/;
+  // 句点・改行で文に分割し、内部用語・メタ説明を含む文を落とす。
   const parts = text.split(/(?<=[。！？\n])/);
-  const kept = parts.filter((s) => s.trim() && !internal.test(s));
+  const kept = parts.filter((s) => s.trim() && !internal.test(s) && !meta.test(s));
   let out = kept.join('').trim();
   // 電話番号の数字列をカタカナ読みに変換（英語発音の防止）。
   out = speakPhoneNumbers(out);
