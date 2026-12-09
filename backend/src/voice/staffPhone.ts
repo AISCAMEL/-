@@ -25,7 +25,58 @@ function toE164JP(raw: string): string {
   return '+81' + d;
 }
 
+// 折り返し接続：スタッフの携帯へ発信→出たら相手へつなぐ（会社番号で発信）。
+// 既存の TWILIO_ACCOUNT_SID / AUTH_TOKEN をそのまま使う（新規作成不要）。
+async function createBridgeCall(staff: string, customer: string): Promise<{ ok: boolean; sid?: string; error?: string }> {
+  const { accountSid, authToken } = config.twilio;
+  const callerId = config.twilio.callerId;
+  if (!accountSid || !authToken) return { ok: false, error: 'Twilioの認証情報が未設定です。' };
+  if (!callerId) return { ok: false, error: '発信番号（TWILIO_CALLER_ID）が未設定です。' };
+  // スタッフが出たら相手へDial。相手には会社番号(callerId)が表示される。
+  const twiml = `<Response><Dial callerId="${escapeXml(callerId)}" answerOnBridge="true" timeout="30"><Number>${escapeXml(customer)}</Number></Dial></Response>`;
+  const params = new URLSearchParams({ To: staff, From: callerId, Twiml: twiml });
+  try {
+    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls.json`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Basic ' + Buffer.from(`${accountSid}:${authToken}`).toString('base64'),
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params,
+    });
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) return { ok: false, error: `Twilio ${res.status}: ${String((data as any)?.message ?? '')}` };
+    return { ok: true, sid: String((data as any)?.sid ?? '') };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+}
+
 export async function registerStaffPhoneRoutes(app: FastifyInstance): Promise<void> {
+  // 折り返し接続の発信（かんたん方式・Twilio新規設定不要）。
+  app.post('/api/voice/callback', async (req, reply) => {
+    const body = (req.body ?? {}) as Record<string, string>;
+    // PIN が設定されている場合のみ照合（未設定なら合言葉なしで使える）。
+    if (config.twilio.staffPin && String(body.pin ?? '') !== config.twilio.staffPin) {
+      return reply.code(401).send({ ok: false, message: 'PINが違います。' });
+    }
+    const staff = toE164JP(body.staff ?? '');
+    const customer = toE164JP(body.to ?? '');
+    if (!staff || !customer) {
+      return reply.code(400).send({ ok: false, message: 'スタッフの携帯番号と相手の番号を入力してください。' });
+    }
+    logEvent(`staff_callback staff=${staff.slice(0, 6)}… to=${customer.slice(0, 6)}…`);
+    const r = await createBridgeCall(staff, customer);
+    if (!r.ok) return reply.code(502).send({ ok: false, message: r.error ?? '発信に失敗しました。' });
+    return reply.send({ ok: true });
+  });
+
+  // 折り返し接続の操作画面（スタッフはこのURLを開くだけ）。
+  app.get('/staff/callback', async (_req, reply) => {
+    reply.header('content-type', 'text/html; charset=utf-8');
+    return reply.send(renderCallbackHtml());
+  });
+
   // 1) アクセストークン発行（PIN認証）。ブラウザのソフトフォンが発信前に取得する。
   app.get('/api/voice/token', async (req, reply) => {
     const q = (req.query ?? {}) as Record<string, string>;
@@ -240,6 +291,87 @@ function renderPhoneHtml(): string {
   $('logoutBtn').addEventListener('click', function(){ endCall(); if(device){ try{device.destroy();}catch(_){} } location.reload(); });
 
   if(typeof Twilio==='undefined'){ $('loginErr').textContent='通話モジュールの読み込みに失敗しました。通信環境をご確認ください。'; }
+})();
+</script>
+</body>
+</html>`;
+}
+
+function renderCallbackHtml(): string {
+  return `<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>BUYMO スタッフ発信（折り返し）</title>
+<style>
+  :root { --bg:#0f1115; --card:#1b1f27; --fg:#f4f6fb; --mut:#9aa3b2; --line:#2a2f3a;
+          --accent:#2f6fed; --ok:#1f9d57; --ng:#d6433b; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f3f5f9; --card:#ffffff; --fg:#111418; --mut:#5a6473; --line:#e2e6ee; }
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+         display:flex; justify-content:center; min-height:100vh; }
+  .wrap { width:100%; max-width:420px; padding:16px; }
+  h1 { font-size:18px; margin:8px 0 4px; }
+  .sub { color:var(--mut); font-size:12px; margin:0 0 14px; line-height:1.6; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px; }
+  label { font-size:13px; color:var(--mut); display:block; margin:12px 0 6px; }
+  label b { color:var(--fg); }
+  input { width:100%; font-size:20px; padding:13px 14px; border-radius:12px; border:1px solid var(--line);
+          background:transparent; color:var(--fg); text-align:center; letter-spacing:1px; }
+  .btn { width:100%; font-size:18px; font-weight:700; padding:17px; border-radius:14px; border:none; cursor:pointer;
+         color:#fff; background:var(--ok); margin-top:16px; }
+  .btn:disabled { opacity:.5; }
+  .msg { font-size:14px; margin-top:12px; min-height:20px; line-height:1.6; }
+  .msg.ok { color:var(--ok); } .msg.ng { color:var(--ng); }
+  .steps { font-size:12px; color:var(--mut); line-height:1.8; margin-top:10px; }
+  .pinwrap.hidden { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📞 BUYMO スタッフ発信</h1>
+  <p class="sub">発信ボタンを押すと、まず<b>あなたの携帯</b>が鳴ります。出ると相手につながります（相手には会社番号が表示）。</p>
+  <div class="card">
+    <div class="pinwrap" id="pinwrap">
+      <label>合言葉（PIN）<span style="font-weight:400">※管理者が設定した場合のみ</span></label>
+      <input id="pin" type="password" inputmode="numeric" placeholder="（未設定なら空欄でOK）" autocomplete="off" />
+    </div>
+    <label><b>①あなたの携帯番号</b></label>
+    <input id="staff" type="tel" inputmode="tel" placeholder="09012345678" />
+    <label><b>②相手（お客様）の番号</b></label>
+    <input id="to" type="tel" inputmode="tel" placeholder="08098765432" />
+    <button class="btn" id="go">発信する</button>
+    <div class="msg" id="msg"></div>
+    <div class="steps">
+      ① 発信 → ② あなたの携帯が鳴る → ③ 出る → ④ 相手につながる<br>
+      ※通話はあなたの携帯で行います。
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  // 携帯番号はこの端末に記憶（次回から入力不要）。
+  try{ var s=localStorage.getItem('buymo_staff_phone'); if(s) $('staff').value=s; }catch(_){}
+  $('go').addEventListener('click', async function(){
+    var pin=$('pin').value.trim(), staff=$('staff').value.trim(), to=$('to').value.trim();
+    var m=$('msg'); m.className='msg';
+    if(!staff || !to){ m.className='msg ng'; m.textContent='①②の番号を入力してください。'; return; }
+    try{ localStorage.setItem('buymo_staff_phone', staff); }catch(_){}
+    $('go').disabled=true; m.textContent='発信中…まもなくあなたの携帯が鳴ります。';
+    try{
+      var r=await fetch('/api/voice/callback',{ method:'POST', headers:{'content-type':'application/json'},
+        body: JSON.stringify({ pin:pin, staff:staff, to:to }) });
+      var d=await r.json();
+      if(r.ok && d.ok){ m.className='msg ok'; m.textContent='✅ 発信しました。あなたの携帯に着信します。出てお待ちください。'; }
+      else { m.className='msg ng'; m.textContent='⚠ '+(d.message||'発信に失敗しました。'); }
+    }catch(err){ m.className='msg ng'; m.textContent='⚠ 通信エラー: '+(err && err.message || err); }
+    finally{ $('go').disabled=false; }
+  });
 })();
 </script>
 </body>
