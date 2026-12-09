@@ -55,6 +55,11 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     // 着信・WS処理イベント（着信が会話サーバーに届いているか／どこで失敗したか）。
     try { const { getEvents } = await import('./diag.js'); out.ws_events = getEvents(); }
     catch (e) { out.ws_events_err = String(e); }
+    // スケジュール調整が見ているGoogleカレンダー。
+    try {
+      const { calendarStatus } = await import('./calendar/index.js');
+      out.calendar_status = await calendarStatus(config.demoTenantId);
+    } catch (e) { out.calendar_status_err = String(e); }
     // 現在のテナント設定ダンプ（会社名・業種・名乗り・方針・FAQ・査定種別が何になっているか）。
     try {
       const { resolveTenantByPhone } = await import('./db/index.js');
