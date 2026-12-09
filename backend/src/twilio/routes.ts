@@ -59,8 +59,16 @@ function escapeXml(s: string): string {
 // STTは設定があるときだけ付与（未設定なら ConversationRelay 既定を使う＝安全）。
 function relayMediaAttrs(): string {
   const provider = config.twilio.ttsProvider;
-  const voice = config.twilio.ttsVoice;
+  let voice = config.twilio.ttsVoice;
   const parts = [`ttsProvider="${escapeXml(provider)}"`];
+
+  // ElevenLabs のときは、コード側でモデルを強制する（声IDはそのまま、末尾モデルだけ差し替え）。
+  // 例: GxhGYQesaQaYKePCZDEC-flash_v2_5 → GxhGYQesaQaYKePCZDEC-multilingual_v2
+  // 環境変数(TWILIO_TTS_VOICE)の値に関わらず、ここで指定モデルに揃える。
+  if (provider === 'ElevenLabs' && config.twilio.elevenlabsModel && voice) {
+    const baseId = voice.split('-')[0]; // 声ID（ElevenLabsのIDはハイフンを含まない）
+    if (baseId) voice = `${baseId}-${config.twilio.elevenlabsModel}`;
+  }
 
   // 安全ガード：プロバイダと voice の不一致は通話を即切断させる。
   // Google系の声名（例 ja-JP-Chirp3-HD-Kore）は Google のときだけ付与。

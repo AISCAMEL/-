@@ -38,6 +38,10 @@ export const config = {
     // ※ provider と voice の組み合わせが不正だと通話が繋がらないので、対で設定すること。
     ttsProvider: process.env.TWILIO_TTS_PROVIDER ?? 'Google',
     ttsVoice: process.env.TWILIO_TTS_VOICE ?? 'ja-JP-Chirp3-HD-Kore',
+    // ElevenLabsのモデルをコード側で強制する（声IDはそのまま、末尾モデルだけ差し替え）。
+    // ユーザー要望により既定 multilingual_v2（日本語の自然さ優先・応答はやや遅い）。
+    // TWILIO_ELEVENLABS_MODEL で変更、空('')にすると ttsVoice のモデルをそのまま使う。
+    elevenlabsModel: process.env.TWILIO_ELEVENLABS_MODEL ?? 'multilingual_v2',
     // 音声認識(STT)の provider/model。既定は Google（日本語の電話音声で実績。
     // Twilioの日本語ConversationRelay実例が transcriptionProvider:Google を採用）。
     // speechModel は未指定のまま（ja-JP既定モデルに任せる＝不正組合せで切断されない安全策）。
