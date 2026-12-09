@@ -1,0 +1,122 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<title>加盟店向け帳票 4パターン</title>
+<style>
+ @page{size:A4 portrait;margin:14mm 13mm}
+ *{box-sizing:border-box}
+ body{margin:0;color:#111;font-family:"IPAGothic",sans-serif;font-size:10pt;line-height:1.45}
+ .num{font-variant-numeric:tabular-nums}
+ .page{page-break-after:always;min-height:260mm}
+ .page:last-child{page-break-after:auto}
+ .banner{color:#fff;border-radius:6px;padding:6px 12px;font-weight:800;font-size:11pt;margin-bottom:10px}
+ .b1{background:#15223f}.b2{background:#3b2566}.b3{background:#15223f}.b4{background:#0e3b26}
+ .banner small{font-weight:600;font-size:9pt;opacity:.9;margin-left:8px}
+ .doc-ttl{text-align:center;font-size:17pt;font-weight:800;letter-spacing:.35em;padding-left:.35em;margin:2px 0 10px}
+ .head{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;font-size:9pt}
+ .to .nm{font-size:13pt;font-weight:700;border-bottom:1.5px solid #111;padding:0 20px 2px 2px;display:inline-block}
+ .to .z{color:#555;margin-top:2px}
+ .from{text-align:right;line-height:1.5}.from .co{font-size:11.5pt;font-weight:700}
+ .meta{margin-top:4px;border:1px solid #333;border-radius:4px;padding:3px 7px;display:inline-block;text-align:left;font-size:8.8pt}
+ .meta b{font-weight:700}.due{color:#0a5a33;font-weight:800}
+ .subj{margin:12px 0 2px;font-size:10.5pt;font-weight:700}
+ .amount{display:flex;justify-content:space-between;align-items:baseline;border:1.5px solid #333;border-radius:6px;padding:7px 14px;margin:8px 0 10px}
+ .amount .v{font-size:17pt;font-weight:800}
+ .a-req{border-color:#15223f;background:#eef1f6}.a-req .v{color:#15223f}
+ .a-pay{border-color:#0e3b26;background:#e7f1ea}.a-pay .v{color:#0a5a33}
+ table{width:100%;border-collapse:collapse;font-size:9.5pt}
+ th,td{border:1px solid #333;padding:5px 8px;text-align:right}
+ th{background:#444;color:#fff;text-align:center;font-weight:700;font-size:9pt}
+ td.l,th.l{text-align:left}
+ tbody tr:nth-child(even){background:#fafbfc}
+ tfoot td{font-weight:800;background:#eef1f6}
+ .bank{margin-top:12px;border-top:1px dashed #999;padding-top:7px;font-size:9pt}.bank b{font-weight:700}
+ .fn{margin-top:6px;font-size:8pt;color:#555}
+ .hr{margin-top:8px}
+</style></head><body>
+
+<!-- ① 通常バージョン（買い・固定11,550）／御請求書 -->
+<section class="page">
+  <div class="banner b1">① 通常バージョン<small>購入代行（買い）／手数料＝固定 11,550円</small></div>
+  <div class="doc-ttl">御 請 求 書</div>
+  <div class="head">
+    <div class="to"><div class="nm">フロックス　御中</div><div class="z">〒266-0026</div></div>
+    <div class="from"><div class="co">合同会社アイズ</div>〒979-0204 福島県いわき市四倉町細谷字大町1番<br>TEL：050-1722-3365　FAX：0246-38-4643
+      <div class="meta"><div><b>登録番号</b> T9380003004349</div><div><b>No.</b> 1601-01　<b>発行</b> 2026/12/09</div><div><b>支払期限</b> <span class="due">2026/12/16</span></div></div></div>
+  </div>
+  <div class="subj">件名：第1601回 ／ USS東京会場（購入代行）</div>
+  <div class="amount a-req"><span><b>ご請求金額（税込）</b></span><span class="v num">¥592,550</span></div>
+  <table>
+    <thead><tr><th class="l">出品NO / 車名</th><th>車両代金</th><th>R預託金</th><th>落札料</th><th>消費税</th><th>手数料</th><th>小計</th></tr></thead>
+    <tbody><tr><td class="l">10234 日産 セレナ</td><td class="num">500,000</td><td class="num">9,000</td><td class="num">20,000</td><td class="num">52,000</td><td class="num">11,550</td><td class="num">592,550</td></tr></tbody>
+    <tfoot><tr><td class="l">合計</td><td class="num">500,000</td><td class="num">9,000</td><td class="num">20,000</td><td class="num">52,000</td><td class="num">11,550</td><td class="num">592,550</td></tr></tfoot>
+  </table>
+  <div class="bank"><b>お振込先：</b>PayPay銀行 ビジネス営業部 普通 3196378 ／ ド）アイズ ダイヒョウシャイン ヨシダイッペイ</div>
+  <div class="fn">※ 通常バージョン：本部手数料は固定11,550円。加盟店へ車両代金＋USS実費＋手数料を全額ご請求（買い）。数値はサンプル。</div>
+</section>
+
+<!-- ② 買取専用FC（BUYMO）売り・精算書 -->
+<section class="page">
+  <div class="banner b2">② 買取専用FC（BUYMO・オークション専用）<small>加盟店資金で買取→出品／加盟店へお支払い</small></div>
+  <div class="doc-ttl">精　算　書</div>
+  <div class="head">
+    <div class="to"><div class="nm">フロックス　御中</div><div class="z">〒266-0026</div></div>
+    <div class="from"><div class="co">合同会社アイズ</div>〒979-0204 福島県いわき市四倉町細谷字大町1番<br>TEL：050-1722-3365　FAX：0246-38-4643
+      <div class="meta"><div><b>登録番号</b> T9380003004349</div><div><b>No.</b> S-1601-02　<b>発行</b> 2026/12/09</div><div><b>お振込予定</b> <span class="due">2026/12/16</span></div></div></div>
+  </div>
+  <div class="subj">件名：第1601回 ／ USS東京会場</div>
+  <div class="amount a-pay"><span><b>お支払金額（税込）</b></span><span class="v num">¥847,250</span></div>
+  <table>
+    <thead><tr><th class="l">出品NO / 車名</th><th>金額</th></tr></thead>
+    <tbody>
+      <tr><td class="l">50012 トヨタ ハリアー　成約金額</td><td class="num">900,000</td></tr>
+      <tr><td class="l">　落札料</td><td class="num">△20,000</td></tr>
+      <tr><td class="l">　出品手数料</td><td class="num">△15,000</td></tr>
+      <tr><td class="l">　陸送費（見積通り）</td><td class="num">△10,000</td></tr>
+      <tr><td class="l">　取扱手数料</td><td class="num">△7,750</td></tr>
+    </tbody>
+    <tfoot><tr><td class="l">お支払金額（税込）</td><td class="num">847,250</td></tr></tfoot>
+  </table>
+  <div class="bank"><b>お支払方法：</b>上記お支払金額を貴社ご指定口座へお振込いたします。</div>
+  <div class="fn">※ 受取額と正当な内訳のみ表示。利益・本部取り分は書面に出しません（本部内部で管理）。数値はサンプル。</div>
+</section>
+
+<!-- ③ 買い専用（価格帯別）御請求書 -->
+<section class="page">
+  <div class="banner b3">③ 買い専用（購入代行）<small>手数料＝落札価格の価格帯別（¥39,800〜／300万〜3%）</small></div>
+  <div class="doc-ttl">御 請 求 書</div>
+  <div class="head">
+    <div class="to"><div class="nm">フロックス　御中</div><div class="z">〒266-0026</div></div>
+    <div class="from"><div class="co">合同会社アイズ</div>〒979-0204 福島県いわき市四倉町細谷字大町1番<br>TEL：050-1722-3365　FAX：0246-38-4643
+      <div class="meta"><div><b>登録番号</b> T9380003004349</div><div><b>No.</b> 1601-03　<b>発行</b> 2026/12/09</div><div><b>支払期限</b> <span class="due">2026/12/16</span></div></div></div>
+  </div>
+  <div class="subj">件名：第1601回 ／ USS東京会場（購入代行・買い専用）</div>
+  <div class="amount a-req"><span><b>ご請求金額（税込）</b></span><span class="v num">¥1,421,800</span></div>
+  <table>
+    <thead><tr><th class="l">出品NO / 車名</th><th>車両代金</th><th>R預託金</th><th>落札料</th><th>消費税</th><th>手数料<br>(価格帯)</th><th>小計</th></tr></thead>
+    <tbody><tr><td class="l">60100 レクサス RX（落札120万）</td><td class="num">1,200,000</td><td class="num">9,000</td><td class="num">30,000</td><td class="num">123,000</td><td class="num">59,800</td><td class="num">1,421,800</td></tr></tbody>
+    <tfoot><tr><td class="l">合計</td><td class="num">1,200,000</td><td class="num">9,000</td><td class="num">30,000</td><td class="num">123,000</td><td class="num">59,800</td><td class="num">1,421,800</td></tr></tfoot>
+  </table>
+  <div class="bank"><b>お振込先：</b>PayPay銀行 ビジネス営業部 普通 3196378 ／ ド）アイズ ダイヒョウシャイン ヨシダイッペイ</div>
+  <div class="fn">※ 買い専用：手数料は落札価格の価格帯別（例 100〜150万＝¥59,800）。利益5%・固定11,550は取りません。数値はサンプル。</div>
+</section>
+
+<!-- ④ 資金立替プラン 売り・精算書（業務委託料） -->
+<section class="page">
+  <div class="banner b4">④ 資金立替プラン<small>本部が資金立替・個人仕入れ→オークション売り／加盟店へ業務委託料</small></div>
+  <div class="doc-ttl">精　算　書</div>
+  <div class="head">
+    <div class="to"><div class="nm">フロックス　御中</div><div class="z">〒266-0026</div></div>
+    <div class="from"><div class="co">合同会社アイズ</div>〒979-0204 福島県いわき市四倉町細谷字大町1番<br>TEL：050-1722-3365　FAX：0246-38-4643
+      <div class="meta"><div><b>登録番号</b> T9380003004349</div><div><b>No.</b> S-1601-04　<b>発行</b> 2026/12/09</div><div><b>お振込予定</b> <span class="due">2026/12/16</span></div></div></div>
+  </div>
+  <div class="subj">件名：第1601回 ／ USS東京会場（資金立替案件）</div>
+  <div class="amount a-pay"><span><b>お支払金額（税込）</b></span><span class="v num">¥54,250</span></div>
+  <table>
+    <thead><tr><th class="l">対象車両（出品NO / 車名）</th><th>業務委託料</th></tr></thead>
+    <tbody><tr><td class="l">70320 トヨタ アクア（販売協力・成果報酬）</td><td class="num">54,250</td></tr></tbody>
+    <tfoot><tr><td class="l">お支払金額（税込）</td><td class="num">54,250</td></tr></tfoot>
+  </table>
+  <div class="bank"><b>お支払方法：</b>上記お支払金額を貴社ご指定口座へお振込いたします。</div>
+  <div class="fn">※ 資金立替プランは本部が仕入れ資金を立替。加盟店へは販売協力の業務委託料（成果報酬）をお支払い。成約額・利益・分配比率は書面に出しません。数値はサンプル。</div>
+</section>
+
+</body></html>
