@@ -2,7 +2,7 @@
 // 空き枠の確認(find_available_slots)と仮予約(book_appointment)を提供する。
 // 実データは Googleカレンダー＋内部予約（calendar/index.ts）から取得する。
 import type { ToolSpec, ToolRunner } from './llm.js';
-import { findSlots, book, calendarStatus, findAppointments, changeStatus, getAppointment } from '../calendar/index.js';
+import { findSlots, book, calendarStatus, findAppointments, changeStatus, getAppointment, apptKind, typeBusinessHours } from '../calendar/index.js';
 import { jstWallToDate, type Slot } from '../calendar/slots.js';
 import { logEvent } from '../diag.js';
 
@@ -49,6 +49,7 @@ export const schedulingTools: ToolSpec[] = [
     input_schema: {
       type: 'object',
       properties: {
+        type: { type: 'string', description: '査定種別：出張査定／オンライン査定／持込査定（来店）。種別で対応日・時間帯が変わるため必ず渡す。' },
         date: { type: 'string', description: '希望日 YYYY-MM-DD。無指定なら直近の空きを探す。' },
         preferred_time: { type: 'string', description: '希望時刻 HH:MM（任意）。近い枠を優先する。' },
       },
@@ -164,7 +165,7 @@ function runnerImpl(tenantId: string, callId: string | null, signals?: CallSigna
       for (let i = 0; i <= within && out.length < max; i++) {
         const ymd = ymdPlusDays(start, i);
         let slots: Slot[];
-        try { slots = await findSlots(tenantId, ymd); }
+        try { slots = await findSlots(tenantId, ymd, undefined, input?.type); }
         catch { slots = []; }
         // 1日あたり最大2件まで提示（朝/午後が散るように先頭と中間）。
         const picks = slots.length <= 2 ? slots : [slots[0], slots[Math.floor(slots.length / 2)]];
@@ -185,13 +186,23 @@ function runnerImpl(tenantId: string, callId: string | null, signals?: CallSigna
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{1,2}:\d{2}$/.test(time)) {
         return { booked: false, reason: 'invalid_datetime', message: '日付か時刻の形式が不正です。' };
       }
-      // 出張査定は土日のみ（当店都合）。平日は予約させず、オンライン/来店へ誘導する。
+      // 種類別の対応日・時間帯のガード（出張=土日10-17 / 来店=毎日10-18 / オンライン=24時間）。
       const apptType = String(input?.type ?? '出張査定');
-      if (/出張/.test(apptType)) {
-        const dow = new Date(`${date}T12:00:00+09:00`).getUTCDay(); // 0=日,6=土
-        if (dow >= 1 && dow <= 5) {
-          return { booked: false, reason: 'visit_weekday_not_allowed', message: '出張査定は土日のみです。平日はオンライン査定か来店をご案内し、出張の場合は土日の空き枠を提案してください。' };
-        }
+      const kind = apptKind(apptType);
+      const WDKEY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+      const dow = new Date(`${date}T12:00:00+09:00`).getUTCDay();
+      const ranges = typeBusinessHours(kind)[WDKEY[dow]] ?? [];
+      const [hh, mm] = time.split(':');
+      const t2 = `${hh.padStart(2, '0')}:${mm}`;
+      if (ranges.length === 0) {
+        const msg = kind === 'visit'
+          ? '出張査定は土日のみです。平日はオンライン査定か来店をご案内し、出張は土日の空き枠を提案してください。'
+          : 'その曜日は対応しておりません。別の日をご提案ください。';
+        return { booked: false, reason: 'day_not_allowed', message: msg };
+      }
+      if (!ranges.some(([o, c]) => t2 >= o && t2 < c)) {
+        const label = kind === 'visit' ? '土日10時〜17時' : kind === 'store' ? '10時〜18時' : '';
+        return { booked: false, reason: 'time_not_allowed', message: `その時間は対応時間外です（${label}）。対応時間内の空き枠をご提案ください。` };
       }
       let durationMin = 45;
       try { durationMin = (await calendarStatus(tenantId)).appointment_duration_min || 45; } catch { /* default */ }

@@ -20,6 +20,26 @@ function hoursOf(settings: any): Record<string, [string, string][]> {
   return hasAny ? bh : DEFAULT_BUSINESS_HOURS;
 }
 
+// 査定種別の区分。
+export type ApptKind = 'visit' | 'online' | 'store';
+export function apptKind(type?: string | null): ApptKind {
+  const t = String(type ?? '');
+  if (/オンライン|online|ビデオ|web|ウェブ/i.test(t)) return 'online';
+  if (/出張/.test(t)) return 'visit';
+  return 'store'; // 持込/来店/その他
+}
+
+// 種類別の対応日・時間帯（曜日→[開始,終了]）。
+//  出張査定：いわき市のみ・土日のみ・10:00-17:00
+//  来店(持込)：毎日・10:00-18:00
+//  オンライン：毎日・24時間
+export function typeBusinessHours(kind: ApptKind): Record<string, [string, string][]> {
+  const every = (r: [string, string][]) => ({ mon: r, tue: r, wed: r, thu: r, fri: r, sat: r, sun: r });
+  if (kind === 'visit') return { sat: [['10:00', '17:00']], sun: [['10:00', '17:00']] };
+  if (kind === 'online') return every([['00:00', '23:45']]);
+  return every([['10:00', '18:00']]); // store/来店
+}
+
 function durationOf(settings: any): number {
   const d = Number(settings?.appointment_duration_min);
   return Number.isFinite(d) && d > 0 ? d : DEFAULT_DURATION;
@@ -50,15 +70,19 @@ export async function calendarStatus(tenantId: string) {
   };
 }
 
-/** 指定日(YYYY-MM-DD, JST)の空き枠を返す。内部予約＋Google予定を除外。 */
-export async function findSlots(tenantId: string, dateYmd: string, durationMin?: number): Promise<Slot[]> {
+/** 指定日(YYYY-MM-DD, JST)の空き枠を返す。内部予約＋Google予定を除外。
+ *  type を渡すと、その査定種別の対応日・時間帯（出張=土日10-17 等）で枠を計算する。 */
+export async function findSlots(tenantId: string, dateYmd: string, durationMin?: number, type?: string | null): Promise<Slot[]> {
   const settings = await getSettings(tenantId);
   const duration = durationMin ?? durationOf(settings);
   // その日の JST 00:00〜翌00:00 を UTC で囲って busy を取得
   const dayStart = new Date(`${dateYmd}T00:00:00+09:00`).toISOString();
   const dayEnd = new Date(new Date(`${dateYmd}T00:00:00+09:00`).getTime() + 24 * 3600_000).toISOString();
   const busy = await combinedBusy(tenantId, dayStart, dayEnd);
-  return availableSlots(dateYmd, hoursOf(settings), settings?.holiday_settings, busy, duration);
+  // type 指定時は種類別の対応時間を使う（休業日設定は無視＝出張の土日営業等のため）。
+  const hours = type ? typeBusinessHours(apptKind(type)) : hoursOf(settings);
+  const holiday = type ? undefined : settings?.holiday_settings;
+  return availableSlots(dateYmd, hours, holiday, busy, duration);
 }
 
 export interface BookResult {
