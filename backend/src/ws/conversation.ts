@@ -37,6 +37,9 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
     // 1接続 = 1通話。setup を受けて状態を確定する。
     let callSid = '';
     let sequence = 0;
+    // DTMF（電話キー入力）の桁を貯めるバッファと、入力終了を見るタイマー。
+    let dtmfBuffer = '';
+    let dtmfTimer: ReturnType<typeof setTimeout> | undefined;
     logWs('ws OPEN (ConversationRelay connected)');
     socket.on('error', (e: Error) => logWs('ws ERROR: ' + String(e?.message ?? e).slice(0, 120)));
 
@@ -144,6 +147,36 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
             logWs('end_call requested -> ending after farewell');
             setTimeout(() => send(socket, { type: 'end' }), 3500);
           }
+          break;
+        }
+
+        case 'dtmf': {
+          // 電話のキー入力（プッシュボタン）。音声で番号が安定しない時の確実な入力手段。
+          const raw = String((msg as { digit?: unknown }).digit ?? '');
+          const d = raw.replace(/[^0-9]/g, '');
+          if (d) dtmfBuffer += d;
+          if (dtmfTimer) clearTimeout(dtmfTimer);
+          const flushDtmf = async (): Promise<void> => {
+            const digits = dtmfBuffer; dtmfBuffer = '';
+            if (!digits) return;
+            const session = getSession(callSid);
+            if (!session) return;
+            logWs(`dtmf flush: ${digits.length}桁`);
+            // キー入力された番号をAIに渡し、復唱確認させる。
+            const text = `（お客様が電話のキーで番号を入力されました）入力された番号は ${digits} です。3〜4桁ずつ区切って復唱し、お間違いないか確認してください。`;
+            const result = await session.orchestrator.handleUserUtteranceStream(
+              text, (tok) => send(socket, { type: 'text', token: tok, last: false }),
+            );
+            send(socket, { type: 'text', token: '', last: true });
+            if (session.callId) {
+              const cid = session.callId, tid = session.tenantId;
+              void saveTranscriptLine(cid, tid, { speaker: 'customer', message: `[キー入力] ${digits}` }, sequence++).catch(() => {});
+              void saveTranscriptLine(cid, tid, { speaker: 'ai', message: result.reply }, sequence++).catch(() => {});
+            }
+          };
+          // '#' で即確定。それ以外は入力が途切れて約2.8秒で確定。
+          if (raw.includes('#')) { await flushDtmf(); }
+          else { dtmfTimer = setTimeout(() => { void flushDtmf(); }, 2800); }
           break;
         }
 
