@@ -86,12 +86,13 @@ function setupUss() {
 
   var pm = ensureSheet_(ss, cfg.SHEET_PARTNER, [
     "加盟店コード", "加盟店名", "〒", "住所", "敬称", "担当者", "TEL", "メール",
-    "振込先銀行", "支店", "預金種別", "口座番号", "口座名義", "登録番号", "備考"
+    "振込先銀行", "支店", "預金種別", "口座番号", "口座名義", "登録番号", "課税区分", "備考"
   ]);
   if (pm.getLastRow() === 1) {
-    // 既知の加盟店（請求書見本より）。住所・口座は実データを入力してください。
+    // 既知の加盟店（請求書見本より）。住所・口座・課税区分は実データを入力してください。
+    //   課税区分：課税（消費税を付す）／免税（付さない）。登録番号があれば課税が基本。
     pm.appendRow(["P001", "フロックス", "266-0026", "", "御中", "", "", "",
-      "", "", "普通", "", "", "", "※住所・振込先口座は要入力（売りのお支払いに使用）"]);
+      "", "", "普通", "", "", "", "課税", "※住所・振込先口座は要入力（売りのお支払いに使用）"]);
   }
 
   SpreadsheetApp.flush();
@@ -596,8 +597,9 @@ function buildInvoicePdf_(cfg, ss, g, invNo, folder) {
   out.setColumnWidth(3, 220);
   SpreadsheetApp.flush();
 
-  // PDF化（このシートのgidをrange指定でエクスポート）
-  var url = exportSheetRangeToPdf_(ss, out, "A1:I" + (bankRow + 2), invNo + "_" + g.partner, folder);
+  // PDF化（加盟店ごとのサブフォルダに保存）
+  var partnerFolder = getOrCreateSubfolder_(folder, g.partner);
+  var url = exportSheetRangeToPdf_(ss, out, "A1:I" + (bankRow + 2), invNo + "_" + g.partner, partnerFolder);
 
   // 出力シートは残さない（毎回作り直し）
   try { ss.deleteSheet(out); } catch (e) {}
@@ -619,7 +621,7 @@ function buildNumberFormats_(fromRow, toRow) {
  */
 function lookupPartner_(ss, cfg, nameOrCode) {
   var res = { code: "", name: nameOrCode, zip: "", addr: "", title: "御中",
-    contact: "", tel: "", email: "", bank: "", branch: "", acctType: "", acctNo: "", acctName: "", regNo: "" };
+    contact: "", tel: "", email: "", bank: "", branch: "", acctType: "", acctNo: "", acctName: "", regNo: "", taxType: "課税" };
   var pm = ss.getSheetByName(cfg.SHEET_PARTNER);
   if (!pm || pm.getLastRow() < 2) return res;
   var headers = pm.getRange(1, 1, 1, pm.getLastColumn()).getValues()[0];
@@ -628,7 +630,7 @@ function lookupPartner_(ss, cfg, nameOrCode) {
     code: col("加盟店コード"), name: col("加盟店名"), zip: col("〒"), addr: col("住所"),
     title: col("敬称"), contact: col("担当者"), tel: col("TEL"), email: col("メール"),
     bank: col("振込先銀行"), branch: col("支店"), acctType: col("預金種別"),
-    acctNo: col("口座番号"), acctName: col("口座名義"), regNo: col("登録番号")
+    acctNo: col("口座番号"), acctName: col("口座名義"), regNo: col("登録番号"), taxType: col("課税区分")
   };
   var data = pm.getRange(2, 1, pm.getLastRow() - 1, pm.getLastColumn()).getValues();
   var key = String(nameOrCode).trim();
@@ -780,6 +782,12 @@ function getOrCreateLabel_(name) {
 function getOrCreateFolder_(name) {
   var it = DriveApp.getFoldersByName(name);
   return it.hasNext() ? it.next() : DriveApp.createFolder(name);
+}
+/** 親フォルダ直下に、加盟店名のサブフォルダを作成/取得（請求書を加盟店別に保存） */
+function getOrCreateSubfolder_(parent, name) {
+  var safe = String(name || "未設定").replace(/[\\\/:*?"<>|]/g, "_").trim() || "未設定";
+  var it = parent.getFoldersByName(safe);
+  return it.hasNext() ? it.next() : parent.createFolder(safe);
 }
 function detectCsvCharset_(blob) {
   try {

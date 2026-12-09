@@ -66,6 +66,7 @@ create table partner (
   acct_no     text,                         -- 口座番号
   acct_name   text,                         -- 口座名義
   reg_no      text,                         -- インボイス登録番号（任意）
+  tax_type    text not null default '課税',   -- 課税/免税（消費税を付すか判定）
   note        text,
   created_at  timestamptz not null default now()
 );
