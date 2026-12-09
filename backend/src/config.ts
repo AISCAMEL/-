@@ -37,8 +37,11 @@ export const config = {
     //   ElevenLabs: <voiceId>-v4（TWILIO_TTS_PROVIDER=ElevenLabs）
     // ※ provider と voice の組み合わせが不正だと通話が繋がらないので、対で設定すること。
     ttsProvider: process.env.TWILIO_TTS_PROVIDER ?? 'Google',
-    // 音声モデルはコード側で変更しない。TWILIO_TTS_VOICE(環境変数)の値をそのまま使う。
     ttsVoice: process.env.TWILIO_TTS_VOICE ?? 'ja-JP-Chirp3-HD-Kore',
+    // 緊急復旧：v4/multilingual_v2 は ConversationRelay で受理されず通話が切れたため、
+    // 既知の安全モデル flash_v2_5 に強制する（ElevenLabs時のみ・声IDはそのまま）。
+    // 空('')にすると強制を解除し TWILIO_TTS_VOICE のモデルをそのまま使う。
+    elevenlabsModel: process.env.TWILIO_ELEVENLABS_MODEL ?? 'flash_v2_5',
     // 音声認識(STT)の provider/model。既定は Google（日本語の電話音声で実績。
     // Twilioの日本語ConversationRelay実例が transcriptionProvider:Google を採用）。
     // speechModel は未指定のまま（ja-JP既定モデルに任せる＝不正組合せで切断されない安全策）。
