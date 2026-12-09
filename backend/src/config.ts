@@ -27,6 +27,15 @@ export const config = {
     accountSid: process.env.TWILIO_ACCOUNT_SID ?? '',
     authToken: process.env.TWILIO_AUTH_TOKEN ?? '',
     validateSignature: (process.env.TWILIO_VALIDATE_SIGNATURE ?? 'true') === 'true',
+    // --- スタッフ用ソフトフォン（ブラウザからスタッフ本人が発信）---
+    // Twilio Console で作成：API Key(SK) + Secret、TwiML App(AP)。
+    apiKey: process.env.TWILIO_API_KEY ?? '',
+    apiSecret: process.env.TWILIO_API_SECRET ?? '',
+    twimlAppSid: process.env.TWILIO_TWIML_APP_SID ?? '',
+    // 発信時に相手へ表示する番号（E.164。例：+815017215674）。未設定なら SMS 送信元を流用。
+    callerId: process.env.TWILIO_CALLER_ID ?? process.env.TWILIO_SMS_FROM ?? '',
+    // ソフトフォン画面のログイン用PIN（合言葉）。未設定なら発信機能は無効。
+    staffPin: process.env.STAFF_PHONE_PIN ?? '',
     // SMS送信元（電話番号 or Messaging Service SID）。未設定ならSMSはドライラン。
     smsFrom: process.env.TWILIO_SMS_FROM ?? '',
     // ConversationRelay の音声(TTS)。環境変数で差し替え可能（再デプロイ不要で声を試せる）。

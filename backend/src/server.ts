@@ -11,6 +11,7 @@ import { registerConversationWs } from './ws/conversation.js';
 import { registerApiRoutes } from './api/routes.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerLeadRoutes } from './leads/routes.js';
+import { registerStaffPhoneRoutes } from './voice/staffPhone.js';
 import { processDueEmails } from './leads/repo.js';
 import { runWeeklyDigests } from './notify/digest.js';
 
@@ -134,6 +135,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await registerAuthRoutes(app);
   await registerApiRoutes(app);
   await registerLeadRoutes(app);
+  await registerStaffPhoneRoutes(app);
 
   return app;
 }
