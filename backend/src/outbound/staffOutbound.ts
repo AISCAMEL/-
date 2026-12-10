@@ -104,175 +104,271 @@ export async function registerStaffOutboundRoutes(app: FastifyInstance): Promise
   });
 }
 
+
 function renderListHtml(): string {
   return `<!doctype html>
 <html lang="ja">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>BUYMO 発信システム</title>
+<title>BUYMO 発信センター</title>
 <style>
-  :root{--bg:#0f1115;--card:#1b1f27;--fg:#f4f6fb;--mut:#9aa3b2;--line:#2a2f3a;--accent:#2f6fed;--ok:#1f9d57;--ng:#d6433b;--warn:#c9972b;}
-  @media (prefers-color-scheme: light){:root{--bg:#f3f5f9;--card:#fff;--fg:#111418;--mut:#5a6473;--line:#e2e6ee;}}
+  :root{
+    --bg:#0e1116;--bg2:#141821;--card:#1b2029;--fg:#eef1f7;--mut:#99a2b2;--line:#283040;
+    --accent:#3b82f6;--accent2:#2563eb;--ok:#22a861;--ng:#e04b43;--warn:#d9a128;
+    --shadow:0 1px 3px rgba(0,0,0,.35),0 8px 24px rgba(0,0,0,.25);
+  }
+  @media (prefers-color-scheme: light){
+    :root{--bg:#eef1f6;--bg2:#e7ebf2;--card:#ffffff;--fg:#121722;--mut:#657085;--line:#e3e8f0;
+      --shadow:0 1px 2px rgba(20,30,50,.06),0 8px 24px rgba(20,30,50,.08);}
+  }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
-  body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;display:flex;justify-content:center;}
-  .wrap{width:100%;max-width:820px;padding:16px;}
-  h1{font-size:18px;margin:8px 0 2px;}
-  .sub{color:var(--mut);font-size:12px;margin:0 0 12px;line-height:1.6;}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;}
-  label{font-size:12px;color:var(--mut);display:block;margin-bottom:5px;}
-  input,select,textarea{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg);}
-  textarea{min-height:76px;resize:vertical;}
-  .btn{font-size:15px;font-weight:700;padding:11px 14px;border-radius:10px;border:none;cursor:pointer;color:#fff;background:var(--accent);}
-  .btn.ok{background:var(--ok);} .btn.sm{font-size:13px;padding:8px 10px;}
-  .btn.ghost{background:transparent;color:var(--mut);border:1px solid var(--line);font-weight:500;}
-  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
-  .grow{flex:1;min-width:120px;}
-  table{width:100%;border-collapse:collapse;font-size:13px;}
-  th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;}
-  th{color:var(--mut);font-weight:600;font-size:11px;}
-  .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--mut);}
-  .err{color:var(--ng);font-size:13px;margin-top:6px;min-height:16px;}
-  .ok{color:var(--ok);}
-  .hidden{display:none;}
-  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;}
-  .chip{font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer;}
-  .chip.on{background:var(--accent);color:#fff;border-color:var(--accent);}
-  details summary{cursor:pointer;font-size:13px;color:var(--accent);}
+  body{margin:0;background:linear-gradient(180deg,var(--bg2),var(--bg) 220px);color:var(--fg);
+    font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    min-height:100vh;display:flex;justify-content:center;}
+  .wrap{width:100%;max-width:860px;padding:0 16px 60px;}
+  /* header */
+  .top{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,var(--bg2),rgba(0,0,0,0));
+    padding:16px 0 10px;margin:0 -16px 6px;padding-left:16px;padding-right:16px;backdrop-filter:blur(8px);}
+  .brand{display:flex;align-items:center;gap:10px;}
+  .brand .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--ok));display:grid;place-items:center;font-size:18px;box-shadow:var(--shadow);}
+  .brand h1{font-size:17px;margin:0;font-weight:800;letter-spacing:.2px;}
+  .brand .tag{font-size:11px;color:var(--mut);margin-top:1px;}
+  .me{margin-left:auto;display:flex;align-items:center;gap:8px;}
+  .me .chip{font-size:12px;color:var(--mut);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 11px;display:flex;gap:6px;align-items:center;}
+  .iconbtn{background:var(--card);border:1px solid var(--line);color:var(--mut);border-radius:10px;padding:7px 10px;font-size:13px;cursor:pointer;}
+  /* cards */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow);}
+  label{font-size:12px;color:var(--mut);display:block;margin-bottom:6px;font-weight:600;}
+  input,select,textarea{width:100%;font-size:16px;padding:11px 13px;border-radius:11px;border:1px solid var(--line);background:var(--bg);color:var(--fg);outline:none;}
+  input:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(59,130,246,.18);}
+  textarea{min-height:82px;resize:vertical;font-family:inherit;}
+  .btn{font-size:15px;font-weight:700;padding:12px 16px;border-radius:12px;border:none;cursor:pointer;color:#fff;background:var(--accent);transition:transform .05s,filter .15s;}
+  .btn:active{transform:scale(.97);} .btn:disabled{opacity:.5;}
+  .btn.ok{background:var(--ok);} .btn.sm{font-size:13px;padding:9px 12px;border-radius:10px;}
+  .btn.ghost{background:transparent;color:var(--mut);border:1px solid var(--line);font-weight:600;}
+  .btn.call{background:linear-gradient(135deg,var(--ok),#1b8f52);box-shadow:0 2px 10px rgba(34,168,97,.35);display:inline-flex;align-items:center;gap:6px;}
+  .row{display:flex;gap:9px;flex-wrap:wrap;align-items:center;}
+  .grow{flex:1;min-width:130px;}
+  /* stats */
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:9px;margin-bottom:12px;}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px;text-align:center;box-shadow:var(--shadow);}
+  .stat .n{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums;}
+  .stat .l{font-size:11px;color:var(--mut);margin-top:1px;}
+  .stat.s-total .n{color:var(--fg);} .stat.s-active .n{color:var(--accent);} .stat.s-in_progress .n{color:var(--warn);}
+  .stat.s-won .n{color:var(--ok);} .stat.s-lost .n{color:var(--mut);} .stat.s-do_not_contact .n{color:var(--ng);}
+  /* filter chips */
+  .chips{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;}
+  .chip-f{font-size:12.5px;padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer;font-weight:600;}
+  .chip-f.on{background:var(--accent);color:#fff;border-color:var(--accent);}
+  /* contact cards */
+  .list{display:flex;flex-direction:column;gap:10px;}
+  .person{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:13px 14px;box-shadow:var(--shadow);display:flex;gap:12px;align-items:flex-start;}
+  .avatar{width:42px;height:42px;border-radius:12px;flex:0 0 auto;display:grid;place-items:center;font-weight:800;font-size:17px;color:#fff;}
+  .person .body{flex:1;min-width:0;}
+  .person .nm{font-weight:800;font-size:15.5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .person .meta{font-size:12.5px;color:var(--mut);margin-top:2px;word-break:break-all;}
+  .person .note{font-size:12.5px;color:var(--mut);margin-top:6px;background:var(--bg);border:1px dashed var(--line);border-radius:9px;padding:6px 9px;}
+  .person .acts{display:flex;flex-direction:column;gap:7px;align-items:flex-end;flex:0 0 auto;}
+  .badge{font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;color:#fff;white-space:nowrap;}
+  .b-active{background:var(--accent);} .b-in_progress{background:var(--warn);} .b-won{background:var(--ok);}
+  .b-lost{background:#7a8496;} .b-do_not_contact{background:var(--ng);}
+  .ph{font-variant-numeric:tabular-nums;}
   .muted{color:var(--mut);font-size:12px;}
-  .name{font-weight:700;} .sel{font-size:12px;padding:6px 8px;}
+  .err{color:var(--ng);font-size:13px;margin-top:6px;min-height:16px;}
+  .hidden{display:none;}
+  details>summary{cursor:pointer;font-size:14px;color:var(--accent);font-weight:700;list-style:none;}
+  details>summary::-webkit-details-marker{display:none;}
+  details>summary::before{content:'＋ ';}
+  details[open]>summary::before{content:'− ';}
+  .empty{text-align:center;color:var(--mut);padding:36px 10px;font-size:14px;}
+  /* gate */
+  .gate{max-width:380px;margin:12vh auto 0;}
+  .gate .logo{width:52px;height:52px;border-radius:15px;margin:0 auto 12px;background:linear-gradient(135deg,var(--accent),var(--ok));display:grid;place-items:center;font-size:27px;box-shadow:var(--shadow);}
+  .gate h2{text-align:center;margin:0 0 4px;font-size:19px;} .gate p{text-align:center;color:var(--mut);font-size:12.5px;margin:0 0 16px;}
+  /* toast */
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;transition:.25s;
+    background:#111826;color:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 18px;font-size:14px;font-weight:600;box-shadow:var(--shadow);z-index:50;max-width:90vw;text-align:center;}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+  #toast.ng{background:#3a1512;border-color:#5b211c;}
+  .count{font-size:12px;color:var(--mut);margin:10px 2px 0;}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>📇 BUYMO 発信システム</h1>
-  <p class="sub">名簿から相手を選んで発信します。発信すると<b>あなたの携帯が鳴り</b>、出ると相手につながります（相手には会社番号を表示）。</p>
-
-  <div class="card" id="gate">
+  <!-- ログイン -->
+  <div class="gate card hidden" id="gate" style="display:block">
+    <div class="logo">📇</div>
+    <h2>BUYMO 発信センター</h2>
+    <p>名簿から選んで、ワンタップで発信。</p>
     <label>閲覧キー</label>
-    <input id="key" type="password" placeholder="キーを入力" autocomplete="off" />
-    <label style="margin-top:10px">あなたの携帯番号（発信時に鳴る番号）</label>
+    <input id="key" type="password" placeholder="合言葉" autocomplete="off" />
+    <label style="margin-top:12px">あなたの携帯番号 <span class="muted" style="font-weight:400">（発信時に鳴ります）</span></label>
     <input id="staff" type="tel" inputmode="tel" placeholder="09012345678" />
-    <button class="btn" id="go" style="width:100%;margin-top:12px">開く</button>
+    <button class="btn" id="go" style="width:100%;margin-top:16px">はじめる</button>
     <div class="err" id="gerr"></div>
   </div>
 
+  <!-- 本体 -->
   <div id="main" class="hidden">
+    <div class="top">
+      <div class="brand">
+        <div class="logo">📞</div>
+        <div><h1>発信センター</h1><div class="tag" id="callertag">BUYMO</div></div>
+        <div class="me">
+          <span class="chip" id="mechip">📱 <span id="mephone"></span></span>
+          <button class="iconbtn" id="reload" title="更新">↻</button>
+          <button class="iconbtn" id="logout" title="ログアウト">⎋</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
     <div class="card">
       <div class="row">
-        <input class="grow" id="q" placeholder="名前・会社・電話で検索" />
-        <select class="sel" id="fstatus"><option value="">全ステータス</option></select>
+        <input class="grow" id="q" placeholder="🔍 名前・会社・電話で検索" />
         <button class="btn sm" id="search">検索</button>
       </div>
-      <div class="chips" id="sumchips"></div>
+      <div class="chips" id="fchips"></div>
     </div>
 
     <details class="card">
-      <summary>＋ 連絡先を追加 / 名簿を取り込む（CSV貼り付け）</summary>
-      <div style="margin-top:10px">
+      <summary>連絡先を追加 / 名簿を取り込む</summary>
+      <div style="margin-top:12px">
         <label>1件ずつ追加</label>
         <div class="row">
           <input class="grow" id="a_name" placeholder="名前" />
           <input class="grow" id="a_phone" placeholder="電話番号" />
         </div>
-        <div class="row" style="margin-top:6px">
+        <div class="row" style="margin-top:7px">
           <input class="grow" id="a_company" placeholder="会社（任意）" />
           <input class="grow" id="a_cat" placeholder="カテゴリ（任意）" />
           <button class="btn ok sm" id="add1">追加</button>
         </div>
-        <label style="margin-top:12px">まとめて取り込み（1行1件：名前,電話,会社,カテゴリ,メモ）</label>
-        <textarea id="bulk" placeholder="山田太郎,09012345678,山田商店,見込み,前回不在&#10;佐藤花子,0801234****,,既存,"></textarea>
-        <button class="btn sm" id="addbulk" style="margin-top:6px">取り込む</button>
+        <label style="margin-top:14px">まとめて取り込み <span class="muted" style="font-weight:400">（1行1件：名前,電話,会社,カテゴリ,メモ）</span></label>
+        <textarea id="bulk" placeholder="山田太郎,09012345678,山田商店,見込み,前回不在
+佐藤花子,08012345678,,既存,"></textarea>
+        <button class="btn sm" id="addbulk" style="margin-top:7px">取り込む</button>
         <div class="err" id="aerr"></div>
       </div>
     </details>
 
-    <div class="card">
-      <table>
-        <thead><tr><th>相手</th><th>状態</th><th style="text-align:right">操作</th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-      <div class="muted" id="count" style="margin-top:8px"></div>
-    </div>
+    <div class="list" id="rows"></div>
+    <div class="count" id="count"></div>
   </div>
 </div>
+<div id="toast"></div>
 <script>
 (function(){
   var $=function(i){return document.getElementById(i);};
-  var KEY='',STAFF='',LABELS={};
+  var KEY='',STAFF='',LABELS={},CALLERTAIL='';
+  var ORDER=['active','in_progress','won','lost','do_not_contact'];
   try{var sk=localStorage.getItem('buymo_list_key'); if(sk)$('key').value=sk; var sp=localStorage.getItem('buymo_staff_phone'); if(sp)$('staff').value=sp;}catch(_){}
   function qs(extra){ return '?key='+encodeURIComponent(KEY)+(extra||''); }
-  async function api(path, opts){ var r=await fetch(path, opts); var d=await r.json().catch(function(){return{};}); return {r:r,d:d}; }
-  function esc(s){ return (s==null?'':String(s)).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];}); }
-  function mask(p){ if(!p)return'';p=String(p); return p; }
+  async function api(path,opts){ var r=await fetch(path,opts); var d=await r.json().catch(function(){return{};}); return {r:r,d:d}; }
+  function esc(s){ return (s==null?'':String(s)).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+  var toastT;
+  function toast(msg,bad){ var t=$('toast'); t.textContent=msg; t.className='show'+(bad?' ng':''); clearTimeout(toastT); toastT=setTimeout(function(){t.className='';},3200); }
+  function initial(n){ n=(n||'').trim(); return n? n[0] : '＃'; }
+  function avatarColor(s){ var h=0; for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))%360; return 'hsl('+h+',55%,45%)'; }
+  var curStatus='';
 
   async function open(){
     KEY=$('key').value.trim(); STAFF=$('staff').value.trim();
     if(!KEY){ $('gerr').textContent='キーを入力してください'; return; }
     if(!STAFF){ $('gerr').textContent='あなたの携帯番号を入力してください'; return; }
+    $('go').disabled=true; $('go').textContent='確認中…';
     var res=await api('/api/outbound/contacts'+qs());
+    $('go').disabled=false; $('go').textContent='はじめる';
     if(!res.r.ok){ $('gerr').textContent=(res.d&&res.d.message)||'開けませんでした'; return; }
     try{localStorage.setItem('buymo_list_key',KEY);localStorage.setItem('buymo_staff_phone',STAFF);}catch(_){}
-    $('gate').classList.add('hidden'); $('main').classList.remove('hidden');
-    LABELS=res.d.status_labels||{};
-    var fs=$('fstatus'); Object.keys(LABELS).forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=LABELS[k];fs.appendChild(o);});
+    $('gate').style.display='none'; $('main').classList.remove('hidden');
+    LABELS=res.d.status_labels||{}; CALLERTAIL=res.d.caller_tail||'';
+    $('mephone').textContent=STAFF;
+    $('callertag').textContent='会社番号 …'+CALLERTAIL+' で発信';
+    buildFilters();
     render(res.d);
   }
-  async function reload(){ var res=await api('/api/outbound/contacts'+qs('&status='+encodeURIComponent($('fstatus').value)+'&q='+encodeURIComponent($('q').value))); if(res.r.ok) render(res.d); }
+  function buildFilters(){
+    var c=$('fchips'); c.innerHTML='<button class="chip-f on" data-s="">すべて</button>';
+    ORDER.forEach(function(k){ if(LABELS[k]) c.innerHTML+='<button class="chip-f" data-s="'+k+'">'+LABELS[k]+'</button>'; });
+    Array.prototype.forEach.call(c.querySelectorAll('.chip-f'),function(b){ b.onclick=function(){ curStatus=b.getAttribute('data-s');
+      Array.prototype.forEach.call(c.querySelectorAll('.chip-f'),function(x){x.classList.remove('on');}); b.classList.add('on'); reload(); };});
+  }
+  async function reload(){ var res=await api('/api/outbound/contacts'+qs('&status='+encodeURIComponent(curStatus)+'&q='+encodeURIComponent($('q').value))); if(res.r.ok) render(res.d); }
   function render(d){
     var s=d.summary||{by_status:{},total:0};
-    var chips=$('sumchips'); chips.innerHTML='<span class="pill">合計 '+s.total+'件</span>';
-    Object.keys(s.by_status||{}).forEach(function(k){ chips.innerHTML+=' <span class="pill">'+(LABELS[k]||k)+' '+s.by_status[k]+'</span>'; });
-    var tb=$('rows'); tb.innerHTML='';
-    (d.contacts||[]).forEach(function(c){
-      var tr=document.createElement('tr');
-      var opts=Object.keys(LABELS).map(function(k){return '<option value="'+k+'"'+(((c.status||'active')===k)?' selected':'')+'>'+LABELS[k]+'</option>';}).join('');
-      tr.innerHTML=
-        '<td><div class="name">'+esc(c.name||'（名前なし）')+'</div>'+
-          '<div class="muted">'+esc(c.company||'')+(c.company&&c.phone_number?' / ':'')+esc(c.phone_number||'')+'</div>'+
-          (c.category?'<div class="muted">['+esc(c.category)+']</div>':'')+
-          '<div class="muted" style="margin-top:4px">'+esc(c.note||'')+'</div></td>'+
-        '<td><select class="sel st" data-id="'+c.id+'">'+opts+'</select></td>'+
-        '<td style="text-align:right white-space:nowrap">'+
-          (c.phone_number?'<button class="btn ok sm callbtn" data-id="'+c.id+'" data-to="'+esc(c.phone_number)+'" data-name="'+esc(c.name||'')+'">発信</button> ':'')+
-          '<button class="btn ghost sm memobtn" data-id="'+c.id+'">メモ</button></td>';
-      tb.appendChild(tr);
+    var st=$('stats'); st.innerHTML='<div class="stat s-total"><div class="n">'+s.total+'</div><div class="l">合計</div></div>';
+    ORDER.forEach(function(k){ if(LABELS[k]) st.innerHTML+='<div class="stat s-'+k+'"><div class="n">'+((s.by_status||{})[k]||0)+'</div><div class="l">'+LABELS[k]+'</div></div>'; });
+    var list=$('rows'); list.innerHTML='';
+    var arr=d.contacts||[];
+    if(!arr.length){ list.innerHTML='<div class="empty">該当する連絡先がありません。<br>上の「連絡先を追加」から登録できます。</div>'; $('count').textContent=''; return; }
+    arr.forEach(function(c){
+      var stat=c.status||'active';
+      var opts=ORDER.map(function(k){return LABELS[k]?'<option value="'+k+'"'+(stat===k?' selected':'')+'>'+LABELS[k]+'</option>':'';}).join('');
+      var el=document.createElement('div'); el.className='person';
+      var nm=c.name||'（名前なし）';
+      el.innerHTML=
+        '<div class="avatar" style="background:'+avatarColor(nm)+'">'+esc(initial(nm))+'</div>'+
+        '<div class="body">'+
+          '<div class="nm">'+esc(nm)+' <span class="badge b-'+stat+'">'+(LABELS[stat]||stat)+'</span>'+(c.category?' <span class="muted">['+esc(c.category)+']</span>':'')+'</div>'+
+          '<div class="meta">'+(c.company?esc(c.company)+' ・ ':'')+'<span class="ph">'+esc(c.phone_number||'番号なし')+'</span></div>'+
+          (c.note?'<div class="note">📝 '+esc(c.note)+'</div>':'')+
+          '<div class="row" style="margin-top:9px">'+
+            '<select class="sm st" data-id="'+c.id+'" style="width:auto;flex:0 0 auto">'+opts+'</select>'+
+            '<button class="btn ghost sm memobtn" data-id="'+c.id+'">メモ</button>'+
+            '<button class="btn ghost sm delbtn" data-id="'+c.id+'" data-name="'+esc(nm)+'">削除</button>'+
+          '</div>'+
+        '</div>'+
+        '<div class="acts">'+
+          (c.phone_number?'<button class="btn call callbtn" data-id="'+c.id+'" data-to="'+esc(c.phone_number)+'" data-name="'+esc(nm)+'">📞 発信</button>':'<span class="muted">番号なし</span>')+
+        '</div>';
+      list.appendChild(el);
     });
-    $('count').textContent=(d.contacts||[]).length+'件表示';
+    $('count').textContent=arr.length+'件を表示';
     bind();
   }
   function bind(){
     document.querySelectorAll('.callbtn').forEach(function(b){ b.onclick=async function(){
-      if(!confirm(b.getAttribute('data-name')+'（'+b.getAttribute('data-to')+'）に発信します。まずあなたの携帯（'+STAFF+'）が鳴ります。よろしいですか？')) return;
+      if(!confirm(b.getAttribute('data-name')+'（'+b.getAttribute('data-to')+'）に発信します。\\nまず あなたの携帯（'+STAFF+'）が鳴ります。出ると相手につながります。')) return;
       b.disabled=true; b.textContent='発信中…';
       var res=await api('/api/outbound/call'+qs(),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({staff:STAFF,to:b.getAttribute('data-to'),contact_id:b.getAttribute('data-id')})});
-      b.disabled=false; b.textContent='発信';
-      alert(res.r.ok? '📞 発信しました。あなたの携帯が鳴ります。出てお待ちください。' : '⚠ '+((res.d&&res.d.message)||'発信失敗'));
+      b.disabled=false; b.textContent='📞 発信';
+      if(res.r.ok) toast('📞 発信しました。あなたの携帯が鳴ります。'); else toast('⚠ '+((res.d&&res.d.message)||'発信失敗'),true);
     };});
     document.querySelectorAll('.st').forEach(function(sel){ sel.onchange=async function(){
-      await api('/api/outbound/contacts/'+sel.getAttribute('data-id')+qs(),{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({status:sel.value})});
-      reload();
+      var res=await api('/api/outbound/contacts/'+sel.getAttribute('data-id')+qs(),{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({status:sel.value})});
+      if(res.r.ok){ toast('状態を更新しました'); reload(); }
     };});
     document.querySelectorAll('.memobtn').forEach(function(b){ b.onclick=async function(){
-      var m=prompt('メモを入力（上書き）'); if(m===null) return;
-      await api('/api/outbound/contacts/'+b.getAttribute('data-id')+qs(),{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({note:m})});
-      reload();
+      var m=prompt('メモ（上書き）'); if(m===null) return;
+      var res=await api('/api/outbound/contacts/'+b.getAttribute('data-id')+qs(),{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({note:m})});
+      if(res.r.ok){ toast('メモを保存しました'); reload(); }
+    };});
+    document.querySelectorAll('.delbtn').forEach(function(b){ b.onclick=async function(){
+      if(!confirm(b.getAttribute('data-name')+' を名簿から削除しますか？')) return;
+      var res=await api('/api/outbound/contacts/'+b.getAttribute('data-id')+qs(),{method:'DELETE'});
+      if(res.r.ok&&res.d.ok){ toast('削除しました'); reload(); } else toast('削除できませんでした',true);
     };});
   }
   $('go').onclick=open;
+  $('key').addEventListener('keydown',function(e){if(e.key==='Enter')$('staff').focus();});
+  $('staff').addEventListener('keydown',function(e){if(e.key==='Enter')open();});
   $('search').onclick=reload;
   $('q').addEventListener('keydown',function(e){if(e.key==='Enter')reload();});
-  $('fstatus').onchange=reload;
+  $('reload').onclick=reload;
+  $('logout').onclick=function(){ try{localStorage.removeItem('buymo_list_key');}catch(_){} location.reload(); };
   $('add1').onclick=async function(){
     var name=$('a_name').value.trim(), phone=$('a_phone').value.trim();
     if(!name&&!phone){ $('aerr').textContent='名前か電話を入力してください'; return; }
     var res=await api('/api/outbound/contacts'+qs(),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:name,phone_number:phone,company:$('a_company').value.trim(),category:$('a_cat').value.trim()})});
-    if(res.r.ok){ $('a_name').value='';$('a_phone').value='';$('a_company').value='';$('a_cat').value=''; $('aerr').textContent=''; reload(); } else $('aerr').textContent=(res.d&&res.d.message)||'追加失敗';
+    if(res.r.ok){ $('a_name').value='';$('a_phone').value='';$('a_company').value='';$('a_cat').value=''; $('aerr').textContent=''; toast('追加しました'); reload(); } else $('aerr').textContent=(res.d&&res.d.message)||'追加失敗';
   };
   $('addbulk').onclick=async function(){
     var t=$('bulk').value.trim(); if(!t){ $('aerr').textContent='貼り付けてください'; return; }
     var res=await api('/api/outbound/contacts'+qs(),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({bulk:t})});
-    if(res.r.ok){ $('bulk').value=''; $('aerr').textContent=''; alert(res.d.created+'件を取り込みました'); reload(); } else $('aerr').textContent=(res.d&&res.d.message)||'取り込み失敗';
+    if(res.r.ok){ $('bulk').value=''; $('aerr').textContent=''; toast(res.d.created+'件を取り込みました'); reload(); } else $('aerr').textContent=(res.d&&res.d.message)||'取り込み失敗';
   };
 })();
 </script>
