@@ -90,6 +90,10 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       expectedIncomingUrl: `${config.publicApiBaseUrl}/api/twilio/incoming-call`,
       authTokenSet: Boolean(config.twilio.authToken),
       accountSidSet: Boolean(config.twilio.accountSid),
+      // スタッフ発信（折り返し方式）の準備状況。
+      callerIdSet: Boolean(config.twilio.callerId),
+      callerIdTail: config.twilio.callerId ? config.twilio.callerId.slice(-4) : '',
+      staffCallbackReady: Boolean(config.twilio.accountSid && config.twilio.authToken && config.twilio.callerId),
     };
     try {
       let toolCalled: string | null = null;
