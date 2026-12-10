@@ -16,7 +16,7 @@ function escapeXml(s: string): string {
 }
 
 // 日本の電話番号を E.164(+81…) へ。既に + 始まりならそのまま。
-function toE164JP(raw: string): string {
+export function toE164JP(raw: string): string {
   const d = String(raw).replace(/[^\d+]/g, '');
   if (!d) return '';
   if (d.startsWith('+')) return d;
@@ -27,7 +27,7 @@ function toE164JP(raw: string): string {
 
 // 折り返し接続：スタッフの携帯へ発信→出たら相手へつなぐ（会社番号で発信）。
 // 既存の TWILIO_ACCOUNT_SID / AUTH_TOKEN をそのまま使う（新規作成不要）。
-async function createBridgeCall(staff: string, customer: string): Promise<{ ok: boolean; sid?: string; error?: string }> {
+export async function createBridgeCall(staff: string, customer: string): Promise<{ ok: boolean; sid?: string; error?: string }> {
   const { accountSid, authToken } = config.twilio;
   const callerId = config.twilio.callerId;
   if (!accountSid || !authToken) return { ok: false, error: 'Twilioの認証情報が未設定です。' };
