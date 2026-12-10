@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import ChatWidget from '@/components/ChatWidget';
 
 const features = [
@@ -59,28 +60,35 @@ export default function LandingPage() {
         </div>
       </header>
 
-      {/* Hero */}
-      <section className="bg-gradient-to-b from-brand-light to-white">
-        <div className="mx-auto max-w-6xl px-6 py-20 text-center">
-          <span className="inline-block rounded-full bg-brand/10 px-4 py-1 text-sm font-medium text-brand">自動車業界に特化したAI電話受付</span>
-          <h1 className="mt-4 text-4xl font-bold leading-tight sm:text-5xl">
+      {/* Hero（背景写真＋グラデーション＋白文字） */}
+      <section className="relative overflow-hidden">
+        <Image
+          src="/images/hero/hero-top.jpg"
+          alt="接客中もAIがお客様の電話に応答するイメージ"
+          fill priority sizes="100vw"
+          className="object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/65 via-black/50 to-black/70" />
+        <div className="relative mx-auto max-w-6xl px-6 py-24 text-center text-white sm:py-32">
+          <span className="inline-block rounded-full bg-white/15 px-4 py-1 text-sm font-medium backdrop-blur">自動車業界に特化したAI電話受付</span>
+          <h1 className="mt-4 text-4xl font-bold leading-tight text-white drop-shadow-lg sm:text-5xl">
             商談中の1本の電話が、<br />
-            <span className="text-brand">査定・車検・成約のチャンスに。</span>
+            査定・車検・成約のチャンスに。
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg text-gray-600">
+          <p className="mx-auto mt-6 max-w-2xl text-lg text-white/90 drop-shadow">
             接客中・試乗対応中・整備作業中でも、AIが24時間お客様の電話に応答。
             買取査定・車検予約・在庫問い合わせ・見積り依頼を自然な日本語で聞き取り、要約して即通知します。
-            <strong>自動車販売・買取・整備・板金</strong>それぞれの専用テンプレートで、すぐに使えます。
+            <strong className="text-white">自動車販売・買取・整備・板金</strong>それぞれの専用テンプレートで、すぐに使えます。
           </p>
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link href="/contact" className="rounded-lg bg-brand px-8 py-3 font-semibold text-white hover:bg-brand-dark">
+            <Link href="/contact" className="rounded-lg bg-brand px-8 py-3 font-semibold text-white shadow-lg hover:bg-brand-dark">
               無料デモを試す
             </Link>
-            <Link href="/contact" className="rounded-lg border border-gray-300 px-8 py-3 font-semibold text-gray-700 hover:bg-gray-50">
+            <Link href="/contact" className="rounded-lg bg-white/95 px-8 py-3 font-semibold text-brand shadow-lg hover:bg-white">
               資料請求する
             </Link>
           </div>
-          <p className="mt-4 text-xs text-gray-400">※ 将来的に他業界向けも展開予定。まずは自動車業界に完全特化。</p>
+          <p className="mt-4 text-xs text-white/70">※ 将来的に他業界向けも展開予定。まずは自動車業界に完全特化。</p>
         </div>
       </section>
 

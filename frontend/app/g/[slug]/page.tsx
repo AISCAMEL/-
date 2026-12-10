@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { INDUSTRIES, getIndustry } from '@/lib/industries';
 
@@ -63,22 +64,28 @@ export default function IndustryLanding({ params }: { params: { slug: string } }
         </div>
       </header>
 
-      {/* Hero */}
-      <section className="bg-brand-light">
-        <div className="mx-auto max-w-6xl px-6 py-16 text-center sm:py-24">
-          <div className="text-5xl">{ind.emoji}</div>
-          <div className="mt-3 inline-block rounded-full bg-white px-4 py-1 text-sm font-medium text-brand shadow-sm">
-            {ind.name}に特化したAI電話受付
+      {/* Hero（背景写真＋グラデーション＋白文字） */}
+      <section className="relative overflow-hidden">
+        <Image
+          src={`/images/hero/hero-${ind.slug}.jpg`}
+          alt={`${ind.name}の現場イメージ`}
+          fill priority sizes="100vw"
+          className="object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/55 to-black/25" />
+        <div className="relative mx-auto max-w-6xl px-6 py-24 text-white sm:py-32">
+          <div className="inline-block rounded-full bg-white/15 px-4 py-1 text-sm font-medium backdrop-blur">
+            {ind.emoji} {ind.name}に特化したAI電話受付
           </div>
-          <h1 className="mx-auto mt-5 max-w-3xl whitespace-pre-line text-3xl font-bold leading-tight text-gray-900 sm:text-5xl">
+          <h1 className="mt-5 max-w-2xl whitespace-pre-line text-3xl font-bold leading-tight text-white drop-shadow-lg sm:text-5xl">
             {ind.heroTitle}
           </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-base text-gray-600 sm:text-lg">{ind.heroSub}</p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <p className="mt-5 max-w-xl text-base text-white/90 drop-shadow sm:text-lg">{ind.heroSub}</p>
+          <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/contact" className="rounded-xl bg-brand px-7 py-3.5 font-bold text-white shadow-lg hover:bg-brand-dark">
               無料デモを試す
             </Link>
-            <Link href="/contact" className="rounded-xl border border-brand bg-white px-7 py-3.5 font-bold text-brand hover:bg-brand-light">
+            <Link href="/contact" className="rounded-xl bg-white/95 px-7 py-3.5 font-bold text-brand shadow-lg hover:bg-white">
               資料請求する
             </Link>
           </div>
