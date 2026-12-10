@@ -14,6 +14,7 @@ import { registerLeadRoutes } from './leads/routes.js';
 import { registerStaffPhoneRoutes } from './voice/staffPhone.js';
 import { registerCostRoutes } from './billing/costDashboard.js';
 import { registerStaffOutboundRoutes } from './outbound/staffOutbound.js';
+import { registerStaffHome } from './staffHome.js';
 import { processDueEmails } from './leads/repo.js';
 import { runWeeklyDigests } from './notify/digest.js';
 
@@ -157,6 +158,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await registerStaffPhoneRoutes(app);
   await registerCostRoutes(app);
   await registerStaffOutboundRoutes(app);
+  await registerStaffHome(app);
 
   return app;
 }
