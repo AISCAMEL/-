@@ -86,6 +86,11 @@ export async function registerStaffOutboundRoutes(app: FastifyInstance): Promise
     const q = (req.query ?? {}) as Record<string, string>;
     if (!auth(q)) return reply.code(401).send({ ok: false, message: 'キーが違います。' });
     const body = (req.body ?? {}) as Record<string, string>;
+    // PC通話(B)は発信自体はブラウザが行う。ここでは履歴記録だけ。
+    if (body.log_only) {
+      if (body.contact_id) await logActivity(tid(), body.contact_id, 'call', 'PC通話で発信').catch(() => {});
+      return reply.send({ ok: true });
+    }
     const staff = toE164JP(body.staff ?? '');
     const to = toE164JP(body.to ?? '');
     if (!staff || !to) return reply.code(400).send({ ok: false, message: 'スタッフの携帯番号と相手の番号が必要です。' });
@@ -112,6 +117,7 @@ function renderListHtml(): string {
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>BUYMO 発信センター</title>
+<script src="https://sdk.twilio.com/js/voice/releases/2.19.1/twilio.min.js"></script>
 <style>
   :root{
     --bg:#0e1116;--bg2:#141821;--card:#1b2029;--fg:#eef1f7;--mut:#99a2b2;--line:#283040;
@@ -186,6 +192,21 @@ function renderListHtml(): string {
   .gate{max-width:380px;margin:12vh auto 0;}
   .gate .logo{width:52px;height:52px;border-radius:15px;margin:0 auto 12px;background:linear-gradient(135deg,var(--accent),var(--ok));display:grid;place-items:center;font-size:27px;box-shadow:var(--shadow);}
   .gate h2{text-align:center;margin:0 0 4px;font-size:19px;} .gate p{text-align:center;color:var(--mut);font-size:12.5px;margin:0 0 16px;}
+  /* mode banner */
+  .mode{font-size:12px;border-radius:10px;padding:8px 11px;margin-bottom:12px;border:1px solid var(--line);display:flex;gap:8px;align-items:center;}
+  .mode.pc{background:rgba(34,168,97,.12);border-color:rgba(34,168,97,.4);color:var(--ok);}
+  .mode.cb{background:rgba(217,161,40,.12);border-color:rgba(217,161,40,.4);color:var(--warn);}
+  /* 通話中オーバーレイ */
+  #callov{position:fixed;inset:0;z-index:60;background:rgba(6,9,14,.72);backdrop-filter:blur(6px);display:grid;place-items:center;padding:20px;}
+  .cov-card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:26px 24px;text-align:center;box-shadow:var(--shadow);width:100%;max-width:330px;}
+  .cov-ava{width:76px;height:76px;border-radius:24px;margin:0 auto 14px;display:grid;place-items:center;font-size:32px;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--accent),var(--ok));}
+  .cov-name{font-size:20px;font-weight:800;}
+  .cov-phone{font-size:13px;color:var(--mut);margin-top:3px;font-variant-numeric:tabular-nums;}
+  .cov-status{font-size:13px;color:var(--mut);margin-top:12px;}
+  .cov-timer{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;margin:6px 0 18px;min-height:30px;}
+  .cov-btns{display:flex;gap:12px;justify-content:center;}
+  .cov-b{flex:1;font-size:15px;font-weight:700;padding:14px;border-radius:14px;border:none;cursor:pointer;color:#fff;}
+  .cov-b.mute{background:#45506a;} .cov-b.mute.on{background:var(--warn);} .cov-b.hang{background:var(--ng);}
   /* toast */
   #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;transition:.25s;
     background:#111826;color:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 18px;font-size:14px;font-weight:600;box-shadow:var(--shadow);z-index:50;max-width:90vw;text-align:center;}
@@ -223,6 +244,7 @@ function renderListHtml(): string {
       </div>
     </div>
 
+    <div class="mode cb" id="modebar"></div>
     <div class="stats" id="stats"></div>
 
     <div class="card">
@@ -258,6 +280,21 @@ function renderListHtml(): string {
     <div class="count" id="count"></div>
   </div>
 </div>
+
+<!-- 通話中オーバーレイ（PC通話=Bモード時） -->
+<div id="callov" class="hidden">
+  <div class="cov-card">
+    <div class="cov-ava" id="cov_ava">●</div>
+    <div class="cov-name" id="cov_name">発信中…</div>
+    <div class="cov-phone" id="cov_phone"></div>
+    <div class="cov-status" id="cov_status">呼び出しています…</div>
+    <div class="cov-timer" id="cov_timer"></div>
+    <div class="cov-btns">
+      <button class="cov-b mute" id="cov_mute">🎙 ミュート</button>
+      <button class="cov-b hang" id="cov_hang">⏻ 切る</button>
+    </div>
+  </div>
+</div>
 <div id="toast"></div>
 <script>
 (function(){
@@ -273,20 +310,64 @@ function renderListHtml(): string {
   function initial(n){ n=(n||'').trim(); return n? n[0] : '＃'; }
   function avatarColor(s){ var h=0; for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))%360; return 'hsl('+h+',55%,45%)'; }
   var curStatus='';
+  // 発信モード：'pc'=PCのマイクで直接通話(B) / 'callback'=携帯が鳴る(A)
+  var MODE='callback', device=null, conn=null, muted=false, timerIv=null, t0=0;
+
+  // Twilio Voice SDK を初期化（PC通話=Bモード）。設定が無ければ callback にフォールバック。
+  async function setupPhone(){
+    try{
+      if(typeof Twilio==='undefined'||!Twilio.Device) throw new Error('sdk');
+      var r=await fetch('/api/voice/token?pin='+encodeURIComponent(KEY)+'&identity=staff');
+      if(!r.ok) throw new Error('token');
+      var d=await r.json();
+      device=new Twilio.Device(d.token,{codecPreferences:['opus','pcmu'],logLevel:'error'});
+      device.on('tokenWillExpire',async function(){ try{var rr=await fetch('/api/voice/token?pin='+encodeURIComponent(KEY)+'&identity=staff');var dd=await rr.json();if(rr.ok)device.updateToken(dd.token);}catch(_){}});
+      device.on('error',function(e){ toast('通話エラー: '+((e&&e.message)||e),true); endCall(); });
+      await device.register();
+      MODE='pc';
+    }catch(err){ MODE='callback'; device=null; }
+    applyModeUI();
+  }
+  function applyModeUI(){
+    var mb=$('modebar');
+    if(MODE==='pc'){ mb.className='mode pc'; mb.innerHTML='🎧 <b>PC通話モード</b>：発信ボタンでPCのマイクでそのまま話せます（携帯は鳴りません）。'; $('mechip').classList.add('hidden'); }
+    else { mb.className='mode cb'; mb.innerHTML='📱 <b>折り返しモード</b>：発信すると、まずあなたの携帯（'+esc(STAFF||'未設定')+'）が鳴ります。'+(STAFF?'':'　<b>携帯番号の入力が必要です。</b>'); $('mechip').classList.remove('hidden'); }
+  }
+  // PC通話のオーバーレイ制御
+  function fmtT(s){var m=Math.floor(s/60),r=s%60;return (m<10?'0':'')+m+':'+(r<10?'0':'')+r;}
+  function startTimer(){t0=Date.now();timerIv=setInterval(function(){$('cov_timer').textContent=fmtT(Math.floor((Date.now()-t0)/1000));},500);}
+  function stopTimer(){clearInterval(timerIv);$('cov_timer').textContent='';}
+  function showOverlay(name,phone){ $('cov_ava').textContent=initial(name); $('cov_ava').style.background=avatarColor(name||'x'); $('cov_name').textContent=name||'発信中'; $('cov_phone').textContent=phone; $('cov_status').textContent='呼び出しています…'; muted=false; $('cov_mute').className='cov-b mute'; $('cov_mute').textContent='🎙 ミュート'; $('callov').classList.remove('hidden'); }
+  function hideOverlay(){ $('callov').classList.add('hidden'); stopTimer(); }
+  async function pcCall(name,phone,contactId){
+    if(!device){ toast('通話の準備ができていません',true); return; }
+    showOverlay(name,phone);
+    try{
+      conn=await device.connect({params:{To:phone}});
+      fetch('/api/outbound/call'+qs(),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({log_only:true,contact_id:contactId,to:phone})}).catch(function(){});
+      conn.on('accept',function(){ $('cov_status').textContent='通話中'; startTimer(); });
+      conn.on('disconnect',function(){ endCall(); });
+      conn.on('cancel',function(){ endCall(); });
+      conn.on('reject',function(){ endCall(); });
+      conn.on('error',function(e){ toast('通話エラー: '+((e&&e.message)||e),true); endCall(); });
+    }catch(err){ toast('発信に失敗: '+((err&&err.message)||err),true); hideOverlay(); }
+  }
+  function endCall(){ if(conn){try{conn.disconnect();}catch(_){}} conn=null; hideOverlay(); }
+  function toggleMute(){ if(!conn)return; muted=!muted; conn.mute(muted); var b=$('cov_mute'); b.className='cov-b mute'+(muted?' on':''); b.textContent=muted?'🔇 解除':'🎙 ミュート'; }
 
   async function open(){
     KEY=$('key').value.trim(); STAFF=$('staff').value.trim();
     if(!KEY){ $('gerr').textContent='キーを入力してください'; return; }
-    if(!STAFF){ $('gerr').textContent='あなたの携帯番号を入力してください'; return; }
     $('go').disabled=true; $('go').textContent='確認中…';
     var res=await api('/api/outbound/contacts'+qs());
-    $('go').disabled=false; $('go').textContent='はじめる';
-    if(!res.r.ok){ $('gerr').textContent=(res.d&&res.d.message)||'開けませんでした'; return; }
+    if(!res.r.ok){ $('go').disabled=false; $('go').textContent='はじめる'; $('gerr').textContent=(res.d&&res.d.message)||'開けませんでした'; return; }
     try{localStorage.setItem('buymo_list_key',KEY);localStorage.setItem('buymo_staff_phone',STAFF);}catch(_){}
     $('gate').style.display='none'; $('main').classList.remove('hidden');
     LABELS=res.d.status_labels||{}; CALLERTAIL=res.d.caller_tail||'';
-    $('mephone').textContent=STAFF;
+    $('mephone').textContent=STAFF||'—';
     $('callertag').textContent='会社番号 …'+CALLERTAIL+' で発信';
+    await setupPhone(); // PC通話(B)を試す→無ければ折り返し(A)
+    $('go').disabled=false; $('go').textContent='はじめる';
     buildFilters();
     render(res.d);
   }
@@ -331,9 +412,13 @@ function renderListHtml(): string {
   }
   function bind(){
     document.querySelectorAll('.callbtn').forEach(function(b){ b.onclick=async function(){
-      if(!confirm(b.getAttribute('data-name')+'（'+b.getAttribute('data-to')+'）に発信します。\\nまず あなたの携帯（'+STAFF+'）が鳴ります。出ると相手につながります。')) return;
+      var name=b.getAttribute('data-name'), to=b.getAttribute('data-to'), id=b.getAttribute('data-id');
+      if(MODE==='pc'){ pcCall(name,to,id); return; }          // B：PCでそのまま話す
+      // A：折り返し（携帯が鳴る）
+      if(!STAFF){ toast('先にあなたの携帯番号を設定してください',true); return; }
+      if(!confirm(name+'（'+to+'）に発信します。\\nまず あなたの携帯（'+STAFF+'）が鳴ります。出ると相手につながります。')) return;
       b.disabled=true; b.textContent='発信中…';
-      var res=await api('/api/outbound/call'+qs(),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({staff:STAFF,to:b.getAttribute('data-to'),contact_id:b.getAttribute('data-id')})});
+      var res=await api('/api/outbound/call'+qs(),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({staff:STAFF,to:to,contact_id:id})});
       b.disabled=false; b.textContent='📞 発信';
       if(res.r.ok) toast('📞 発信しました。あなたの携帯が鳴ります。'); else toast('⚠ '+((res.d&&res.d.message)||'発信失敗'),true);
     };});
@@ -352,6 +437,8 @@ function renderListHtml(): string {
       if(res.r.ok&&res.d.ok){ toast('削除しました'); reload(); } else toast('削除できませんでした',true);
     };});
   }
+  $('cov_hang').onclick=endCall;
+  $('cov_mute').onclick=toggleMute;
   $('go').onclick=open;
   $('key').addEventListener('keydown',function(e){if(e.key==='Enter')$('staff').focus();});
   $('staff').addEventListener('keydown',function(e){if(e.key==='Enter')open();});
