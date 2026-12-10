@@ -7,6 +7,8 @@ export async function registerStaffHome(app: FastifyInstance): Promise<void> {
     reply.header('content-type', 'text/html; charset=utf-8');
     return reply.send(html());
   });
+  // トップ(/)を開いたら管理画面ホームへ（404を防ぐ）。
+  app.get('/', async (_req, reply) => reply.redirect('/staff'));
 }
 
 function html(): string {
