@@ -103,10 +103,26 @@ export default function IndustryLanding({ params }: { params: { slug: string } }
         </div>
       </section>
 
-      {/* Lead + scenarios */}
+      {/* Lead（左テキスト＋右写真）＋ scenarios */}
       <section className="mx-auto max-w-6xl px-6 py-16">
-        <p className="mx-auto max-w-3xl text-center text-base leading-relaxed text-gray-700 sm:text-lg">{ind.lead}</p>
-        <div className="mt-12 grid gap-5 sm:grid-cols-3">
+        <div className="grid items-center gap-8 lg:grid-cols-2">
+          <div>
+            <div className="mb-3 inline-block rounded-full px-3 py-1 text-xs font-bold text-brand" style={{ background: 'var(--brand-light)' }}>
+              {ind.name}の電話対応を、AIにおまかせ
+            </div>
+            <p className="text-base leading-relaxed text-gray-700 sm:text-lg">{ind.lead}</p>
+          </div>
+          <div className="overflow-hidden rounded-2xl border shadow-sm" style={{ borderColor: 'var(--brand-light)' }}>
+            <Image
+              src={`/images/feature/feature-${ind.slug}.jpg`}
+              alt={`${ind.name}でのAI電話受付イメージ`}
+              width={1600} height={1200}
+              className="h-full w-full object-cover"
+              sizes="(max-width: 1024px) 100vw, 50vw"
+            />
+          </div>
+        </div>
+        <div className="mt-14 grid gap-5 sm:grid-cols-3">
           {ind.scenarios.map((s) => (
             <div key={s.title} className="rounded-2xl border bg-white p-6 shadow-sm">
               <div className="text-3xl">{s.icon}</div>
