@@ -20,3 +20,18 @@ ogp/ogp-restaurant.png                〃 飲食店
 ogp/ogp-realestate.png                〃 不動産・士業
 
 scenes/ (任意) 各業種の3シーン用の小イラスト（1:1 / 800x800・透過可）
+
+# ── 業種別デザイン素材（第2弾・Google Flowで生成→同名で配置）──
+# 各業種の色： salon=ピンク / dental=青緑 / restaurant=オレンジ / realestate=ネイビー
+
+feature/feature-salon.(jpg|webp)        美容室 中盤セクション用の写真（4:3 / 1600x1200）
+feature/feature-dental.(jpg|webp)       歯科   〃
+feature/feature-restaurant.(jpg|webp)   飲食店 〃
+feature/feature-realestate.(jpg|webp)   不動産・士業 〃
+
+scenes/salon-1.png scenes/salon-2.png scenes/salon-3.png        美容室の3シーン アイコン/イラスト（1:1 / 800x800・透過・業種色）
+scenes/dental-1.png ... dental-3.png                            歯科 〃
+scenes/restaurant-1.png ... restaurant-3.png                    飲食店 〃
+scenes/realestate-1.png ... realestate-3.png                    不動産・士業 〃
+
+ogp/ogp-salon.png ogp/ogp-dental.png ogp/ogp-restaurant.png ogp/ogp-realestate.png   SNSシェア用（1200x630・業種色）
