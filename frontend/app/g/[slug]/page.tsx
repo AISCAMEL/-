@@ -1,7 +1,16 @@
+import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { INDUSTRIES, getIndustry } from '@/lib/industries';
+
+// 業種ごとのアクセントカラー（CSS変数で --brand を上書き→全体が業種色に）。
+const THEMES: Record<string, { brand: string; dark: string; light: string }> = {
+  salon:      { brand: '#db2777', dark: '#9d174d', light: '#fce7f3' }, // ピンク（美容）
+  dental:     { brand: '#0891b2', dark: '#0e7490', light: '#e0f7fb' }, // 青緑（医療の清潔感）
+  restaurant: { brand: '#ea580c', dark: '#c2410c', light: '#fff7ed' }, // オレンジ（食欲）
+  realestate: { brand: '#1d4ed8', dark: '#1e3a8a', light: '#eff6ff' }, // ネイビー（信頼）
+};
 
 // 共通の中身（機能・比較・料金）。業界ごとに変えるのは hero と scenarios だけ。
 const features = [
@@ -44,9 +53,11 @@ export function generateMetadata({ params }: { params: { slug: string } }) {
 export default function IndustryLanding({ params }: { params: { slug: string } }) {
   const ind = getIndustry(params.slug);
   if (!ind) notFound();
+  const t = THEMES[ind.slug] ?? { brand: '#2563eb', dark: '#1d4ed8', light: '#eaf1ff' };
+  const themeVars = { '--brand': t.brand, '--brand-dark': t.dark, '--brand-light': t.light } as CSSProperties;
 
   return (
-    <main className="min-h-screen bg-white">
+    <main className="min-h-screen bg-white" style={themeVars}>
       {/* Header */}
       <header className="border-b">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
