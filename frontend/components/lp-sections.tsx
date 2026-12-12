@@ -104,14 +104,14 @@ export function CompareDiagram() {
 }
 
 // ── 紹介動画（ポスター＋ネイティブcontrols。自動再生なし・ミュート）──
-export function VideoSection({ poster, src = '/chatbot-avatar.mp4', title = '紹介動画', note }: { poster: string; src?: string; title?: string; note?: string }) {
+export function VideoSection({ poster, src = '/chatbot-avatar.mp4', title = '紹介動画', note }: { poster?: string; src?: string; title?: string; note?: string }) {
   return (
     <section className="mx-auto max-w-4xl px-6 py-16">
       <h2 className="flex items-center justify-center gap-2 text-center text-2xl font-bold">
         <span className="text-brand"><Icon name="play" size={22} /></span>{title}
       </h2>
       <div className="mt-8 overflow-hidden rounded-2xl border shadow-sm" style={{ borderColor: 'var(--brand-light)' }}>
-        <video className="aspect-video h-full w-full bg-black object-cover" controls muted playsInline preload="none" poster={poster}>
+        <video className="aspect-video h-full w-full bg-black object-cover" controls muted playsInline preload="none" poster={poster || undefined}>
           <source src={src} type="video/mp4" />
           お使いのブラウザは動画再生に対応していません。
         </video>
@@ -122,12 +122,12 @@ export function VideoSection({ poster, src = '/chatbot-avatar.mp4', title = '紹
 }
 
 // ── CTAバナー（写真＋業種色グラデ＋訴求文）──────────────────
-export function Banner({ image, title, sub, cta = '無料で相談する', href = '/contact' }: { image: string; title: string; sub?: string; cta?: string; href?: string }) {
+export function Banner({ image, title, sub, cta = '無料で相談する', href = '/contact' }: { image?: string; title: string; sub?: string; cta?: string; href?: string }) {
   return (
     <section className="mx-auto max-w-6xl px-6 py-8">
-      <div className="relative overflow-hidden rounded-2xl shadow-md">
-        <Image src={image} alt="" fill sizes="(max-width:1024px) 100vw, 1100px" className="object-cover" />
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(90deg, var(--brand-dark) 0%, rgba(0,0,0,.55) 60%, rgba(0,0,0,.2) 100%)' }} />
+      <div className="relative overflow-hidden rounded-2xl shadow-md" style={!image ? { background: 'linear-gradient(90deg, var(--brand-dark), var(--brand))' } : undefined}>
+        {image && <Image src={image} alt="" fill sizes="(max-width:1024px) 100vw, 1100px" className="object-cover" />}
+        <div className="absolute inset-0" style={{ background: image ? 'linear-gradient(90deg, var(--brand-dark) 0%, rgba(0,0,0,.55) 60%, rgba(0,0,0,.2) 100%)' : 'transparent' }} />
         <div className="relative flex flex-col items-start gap-4 p-8 sm:flex-row sm:items-center sm:justify-between sm:p-10">
           <div className="text-white">
             <p className="text-xl font-bold drop-shadow sm:text-2xl">{title}</p>

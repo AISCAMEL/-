@@ -13,6 +13,7 @@ const THEMES: Record<string, { brand: string; dark: string; light: string }> = {
   dental:     { brand: '#0891b2', dark: '#0e7490', light: '#e0f7fb' },
   restaurant: { brand: '#ea580c', dark: '#c2410c', light: '#fff7ed' },
   realestate: { brand: '#1d4ed8', dark: '#1e3a8a', light: '#eff6ff' },
+  seitai:     { brand: '#16a34a', dark: '#15803d', light: '#dcfce7' },
 };
 
 // 共通の機能（S）とアイコン。
@@ -39,12 +40,13 @@ export function generateStaticParams() {
 export function generateMetadata({ params }: { params: { slug: string } }): Metadata {
   const ind = getIndustry(params.slug);
   if (!ind) return { title: 'AIオペレーター24' };
-  const img = `/images/hero/hero-${ind.slug}.jpg`;
   const title = `${ind.name}向けAI電話受付｜AIオペレーター24`;
+  // 写真があるジャンルはヒーロー写真をOGPに。無い場合は共通既定（layout）に任せる。
+  const imgs = ind.photo !== false ? [`/images/hero/hero-${ind.slug}.jpg`] : undefined;
   return {
     title, description: ind.heroSub, keywords: ind.keywords,
-    openGraph: { title, description: ind.heroSub, images: [{ url: img, width: 2000, height: 1116 }], type: 'website' },
-    twitter: { card: 'summary_large_image', title, description: ind.heroSub, images: [img] },
+    openGraph: { title, description: ind.heroSub, images: imgs, type: 'website' },
+    twitter: { card: 'summary_large_image', title, description: ind.heroSub, images: imgs },
   };
 }
 
@@ -53,6 +55,7 @@ export default function IndustryLanding({ params }: { params: { slug: string } }
   if (!ind) notFound();
   const t = THEMES[ind.slug] ?? { brand: '#2563eb', dark: '#1d4ed8', light: '#eaf1ff' };
   const themeVars = { '--brand': t.brand, '--brand-dark': t.dark, '--brand-light': t.light } as CSSProperties;
+  const hasPhoto = ind.photo !== false;
   const hero = `/images/hero/hero-${ind.slug}.jpg`;
   const feature = `/images/feature/feature-${ind.slug}.jpg`;
 
@@ -71,10 +74,11 @@ export default function IndustryLanding({ params }: { params: { slug: string } }
         </div>
       </header>
 
-      {/* Hero（S/A：解決イメージ＋共感トーン） */}
-      <section className="relative overflow-hidden">
-        <Image src={hero} alt={`${ind.name}の現場イメージ`} fill priority sizes="100vw" className="object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/55 to-black/25" />
+      {/* Hero（S/A：解決イメージ＋共感トーン。写真が無いジャンルは業種色グラデで代替） */}
+      <section className="relative overflow-hidden" style={!hasPhoto ? { background: 'linear-gradient(135deg, var(--brand-dark), var(--brand))' } : undefined}>
+        {hasPhoto && <Image src={hero} alt={`${ind.name}の現場イメージ`} fill priority sizes="100vw" className="object-cover" />}
+        <div className="absolute inset-0" style={{ background: hasPhoto ? undefined : 'transparent' }} />
+        <div className={`absolute inset-0 ${hasPhoto ? 'bg-gradient-to-r from-black/75 via-black/55 to-black/25' : ''}`} />
         <div className="relative mx-auto max-w-6xl px-6 py-24 text-white sm:py-32">
           <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1 text-sm font-medium backdrop-blur">
             <Icon name={ind.accent} size={16} /> {ind.name}に特化したAI電話受付
@@ -109,9 +113,15 @@ export default function IndustryLanding({ params }: { params: { slug: string } }
             <div className="mb-3 inline-block rounded-full px-3 py-1 text-xs font-bold text-brand" style={{ background: 'var(--brand-light)' }}>現場の事情、わかります</div>
             <p className="text-base leading-relaxed text-gray-700 sm:text-lg">{ind.affinity}</p>
           </div>
-          <div className="overflow-hidden rounded-2xl border shadow-sm" style={{ borderColor: 'var(--brand-light)' }}>
-            <Image src={feature} alt={`${ind.name}でのAI電話受付イメージ`} width={1600} height={1200} className="h-full w-full object-cover" sizes="(max-width:1024px) 100vw, 50vw" />
-          </div>
+          {hasPhoto ? (
+            <div className="overflow-hidden rounded-2xl border shadow-sm" style={{ borderColor: 'var(--brand-light)' }}>
+              <Image src={feature} alt={`${ind.name}でのAI電話受付イメージ`} width={1600} height={1200} className="h-full w-full object-cover" sizes="(max-width:1024px) 100vw, 50vw" />
+            </div>
+          ) : (
+            <div className="flex aspect-[4/3] items-center justify-center rounded-2xl text-white" style={{ background: 'linear-gradient(135deg, var(--brand), var(--brand-dark))' }}>
+              <Icon name={ind.accent} size={80} />
+            </div>
+          )}
         </div>
       </section>
 
@@ -154,7 +164,7 @@ export default function IndustryLanding({ params }: { params: { slug: string } }
       </section>
 
       {/* 紹介動画 */}
-      <VideoSection poster={hero} title="紹介動画" note="※ AIオペレーターのイメージ動画（サンプル）です。正式な紹介動画に差し替え可能です。" />
+      <VideoSection poster={hasPhoto ? hero : undefined} title="紹介動画" note="※ AIオペレーターのイメージ動画（サンプル）です。正式な紹介動画に差し替え可能です。" />
 
       {/* O：Offer（料金・始めやすさ） */}
       <section id="plans" className="bg-gray-50 py-16">
@@ -189,7 +199,7 @@ export default function IndustryLanding({ params }: { params: { slug: string } }
       </section>
 
       {/* CTAバナー */}
-      <Banner image={feature} title={`${ind.name}の電話対応、AIにおまかせください。`} sub="まずは無料デモで、実際の受け答えをお試しいただけます。" />
+      <Banner image={hasPhoto ? feature : undefined} title={`${ind.name}の電話対応、AIにおまかせください。`} sub="まずは無料デモで、実際の受け答えをお試しいただけます。" />
 
       {/* A：Action（CTA） */}
       <section className="bg-brand py-16 text-center text-white">
@@ -207,7 +217,11 @@ export default function IndustryLanding({ params }: { params: { slug: string } }
       <footer className="border-t py-10 text-center text-xs text-gray-500">
         <div>AIオペレーター24 ／ 合同会社アイズ</div>
         <div className="mt-2 flex flex-wrap justify-center gap-4">
-          {INDUSTRIES.map((i) => (<Link key={i.slug} href={`/g/${i.slug}`} className="hover:text-brand">{i.emoji} {i.name}</Link>))}
+          {INDUSTRIES.map((i) => (
+            <Link key={i.slug} href={`/g/${i.slug}`} className="inline-flex items-center gap-1 hover:text-brand">
+              <Icon name={i.accent} size={14} />{i.name}
+            </Link>
+          ))}
         </div>
         <div className="mt-2"><Link href="/legal/tokushoho" className="hover:text-brand">特定商取引法に基づく表記</Link></div>
       </footer>
