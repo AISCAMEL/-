@@ -2,8 +2,16 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://ai-operator24-lp.vercel.app'),
   title: 'AIオペレーター24｜自動車業界専門のAI電話受付',
   description: '自動車販売・買取・整備/車検・板金に特化したAI電話受付。査定・車検予約・在庫問い合わせを24時間AIが対応し、要約して通知。商談中の電話も逃しません。',
+  openGraph: {
+    title: 'AIオペレーター24｜自動車業界専門のAI電話受付',
+    description: '接客・整備中でも、AIが24時間お客様の電話に応答。査定・車検・見積りの取りこぼしを防ぎます。',
+    images: [{ url: '/images/hero/hero-top.jpg', width: 2000, height: 1116 }],
+    type: 'website',
+  },
+  twitter: { card: 'summary_large_image', images: ['/images/hero/hero-top.jpg'] },
 };
 
 // ブランドテーマの判定（描画前にdata-brandを確定＝色のチラつき防止）。
