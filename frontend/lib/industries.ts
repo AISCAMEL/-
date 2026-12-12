@@ -132,7 +132,7 @@ export const INDUSTRIES: Industry[] = [
     name: '整体・接骨院',
     emoji: '💆',
     accent: 'sparkles',
-    photo: false, // ヒーロー/中盤写真は未生成（Museで hero-seitai / feature-seitai を生成後に差し込み）
+    photo: true, // hero-seitai.jpg / feature-seitai.jpg を配置済み
     heroTitle: '施術に集中しながら、\n予約の電話を逃さない。',
     heroSub: '施術中・受付が手を離せない時間でも、AIが24時間ご予約・お問い合わせに対応します。',
     problems: [

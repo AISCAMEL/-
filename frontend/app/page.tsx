@@ -102,11 +102,16 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* A：Affinity */}
-      <section className="bg-gray-50 py-14">
-        <div className="mx-auto max-w-3xl px-6 text-center">
-          <div className="mb-3 inline-block rounded-full bg-brand-light px-3 py-1 text-xs font-bold text-brand">現場の事情、わかります</div>
-          <p className="text-base leading-relaxed text-gray-700 sm:text-lg">自動車の現場では、一本の電話が査定・車検・成約に直結します。けれど接客・試乗・整備の最中は、どうしても手が離せない——。かといって出なければ、せっかくの問い合わせは他店へ。人を増やすのも簡単ではない。その板挟みを、現場の方ほどよくご存知のはずです。</p>
+      {/* A：Affinity（左テキスト＋右に中盤写真） */}
+      <section className="bg-gray-50 py-16">
+        <div className="mx-auto grid max-w-6xl items-center gap-8 px-6 lg:grid-cols-2">
+          <div>
+            <div className="mb-3 inline-block rounded-full bg-brand-light px-3 py-1 text-xs font-bold text-brand">現場の事情、わかります</div>
+            <p className="text-base leading-relaxed text-gray-700 sm:text-lg">自動車の現場では、一本の電話が査定・車検・成約に直結します。けれど接客・試乗・整備の最中は、どうしても手が離せない——。かといって出なければ、せっかくの問い合わせは他店へ。人を増やすのも簡単ではない。その板挟みを、現場の方ほどよくご存知のはずです。</p>
+          </div>
+          <div className="overflow-hidden rounded-2xl border border-brand-light shadow-sm">
+            <Image src="/images/feature/feature-top.jpg" alt="整備工場併設の店舗で商談・受付するイメージ" width={1600} height={1200} className="h-full w-full object-cover" sizes="(max-width:1024px) 100vw, 50vw" />
+          </div>
         </div>
       </section>
 
