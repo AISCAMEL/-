@@ -84,6 +84,19 @@ export default async function CoursesPage() {
       </PhotoCard>
 
       <div className="mt-6 space-y-4">
+        {cards.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-navy/20 bg-white p-10 text-center text-sm text-navy/60">
+            講座を準備中です。公開まで、まずは
+            <Link href="/rules" className="mx-1 font-medium text-ocean hover:underline">
+              海のルール
+            </Link>
+            と
+            <Link href="/start" className="mx-1 font-medium text-ocean hover:underline">
+              はじめての方へ
+            </Link>
+            をどうぞ。
+          </div>
+        ) : null}
         {cards.map((c) => (
           <Link
             key={c.id}

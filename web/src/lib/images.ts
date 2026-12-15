@@ -39,13 +39,14 @@ export const IMAGES = {
   /** トップ：ファーストビュー全面 */
   "home-hero": {
     file: "/images/home/hero.jpg",
-    ready: false,
+    ready: true,
     fallback: "/hero.png",
-    alt: "朝の光が差す福島県広野町・岩沢海岸。沖から規則正しく寄せる波とサーファー",
-    width: 2560,
-    height: 1440,
-    posMobile: "62% 50%",
-    posDesktop: "50% 55%",
+    alt: "朝の岩沢海岸。サーフボードを抱えて波打ち際を歩くサーファー",
+    width: 2000,
+    height: 1125,
+    // サーファーは横75%付近。スマホの縦長切り抜きで、人物が見出しの右寄りに来る位置
+    posMobile: "72% 50%",
+    posDesktop: "50% 60%",
     sizes: "100vw",
     preload: true,
   },
@@ -177,7 +178,8 @@ export const IMAGES = {
   "about-cover": {
     file: "/images/about/cover.jpg",
     ready: false,
-    fallback: "/hero.png",
+    // 専用写真が届くまではトップのヒーロー写真を使う
+    fallback: "/images/home/hero.jpg",
     alt: "夜明けの岩沢海岸",
     width: 2400,
     height: 1350,
@@ -198,6 +200,6 @@ export function slotSrc(key: ImageSlotKey): string | null {
 
 /**
  * OGP（SNSで共有したときのカード画像）。1200×630。
- * 届いたベース写真（/images/og/og-base.jpg）にロゴと文字を重ねて /og.jpg を作り直す。
+ * トップのヒーロー写真を 1200×630 に切り抜き、ロゴと文字を重ねて作成（差し替え時は ?v= の番号を上げる）。
  */
-export const OG_IMAGE = { url: "/og.jpg", width: 1200, height: 630 } as const;
+export const OG_IMAGE = { url: "/og.jpg?v=2", width: 1200, height: 630 } as const;

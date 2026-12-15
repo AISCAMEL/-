@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     siteName: SITE.name,
     locale: "ja_JP",
     type: "website",
-    images: [{ url: "/og.jpg", width: 1200, height: 630, alt: `${SITE.name}｜${SITE.region.beach}` }],
+    images: [{ url: "/og.jpg?v=2", width: 1200, height: 630, alt: `${SITE.name}｜${SITE.region.beach}` }],
   },
   twitter: { card: "summary_large_image" },
   appleWebApp: {

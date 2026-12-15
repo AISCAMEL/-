@@ -46,6 +46,8 @@ export default async function SkillsPage({ searchParams }: Props) {
   if (active) query = query.eq("category", active);
 
   const { data, error } = DEMO ? { data: null, error: null } : await query;
+  // DB未構築・一時的な障害でもページは表示し、原因はサーバーログに残す
+  if (error) console.error("[skills] skills の取得に失敗:", error.message);
   let skills = (data ?? []) as unknown as SkillRow[];
   if (DEMO) {
     skills = (active
@@ -87,8 +89,8 @@ export default async function SkillsPage({ searchParams }: Props) {
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         {error ? (
-          <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 sm:col-span-2">
-            読み込みに失敗しました。Supabase の設定（SETUP.md）をご確認ください。
+          <p className="rounded-2xl border border-dashed border-navy/20 bg-white p-8 text-center text-sm text-navy/60 sm:col-span-2">
+            ただいま掲示板を準備しています。少し時間をおいて、もう一度ご覧ください。
           </p>
         ) : skills.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-navy/20 bg-white p-10 text-center text-sm text-navy/60 sm:col-span-2">

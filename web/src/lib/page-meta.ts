@@ -130,7 +130,7 @@ export async function detailMetadata(kind: MetaKind, id: string): Promise<Metada
       siteName: SITE.name,
       locale: "ja_JP",
       type: "article",
-      images: [{ url: "/og.jpg", width: 1200, height: 630 }],
+      images: [{ url: "/og.jpg?v=2", width: 1200, height: 630 }],
     },
   };
 }

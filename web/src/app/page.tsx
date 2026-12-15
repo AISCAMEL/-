@@ -55,14 +55,14 @@ export default function Home() {
           className="absolute inset-0 -z-10"
           style={{
             background:
-              "linear-gradient(150deg, rgba(11,37,64,0.80) 0%, rgba(10,95,156,0.55) 50%, rgba(20,198,166,0.35) 100%)",
+              "linear-gradient(180deg, rgba(11,37,64,0.55) 0%, rgba(11,37,64,0.38) 45%, rgba(10,95,156,0.30) 75%, rgba(11,37,64,0.55) 100%)",
           }}
         />
-        <p className="text-sm tracking-[0.4em] text-teal">{SITE.name}</p>
-        <h1 className="mt-6 text-4xl font-semibold leading-tight md:text-6xl">
+        <p className="text-sm font-medium tracking-[0.4em] text-foam/90 [text-shadow:0_1px_8px_rgba(11,37,64,0.6)]">{SITE.name}</p>
+        <h1 className="mt-6 text-4xl font-semibold leading-tight [text-shadow:0_2px_18px_rgba(11,37,64,0.55)] md:text-6xl">
           {SITE.tagline}
         </h1>
-        <p className="mt-6 max-w-md text-sand/90">
+        <p className="mt-6 max-w-md text-sand [text-shadow:0_1px_10px_rgba(11,37,64,0.7)]">
           初めてでも、また来たくなる海へ。
           {SITE.region.beach}で、学んで・借りて・つながる。
         </p>

@@ -35,6 +35,8 @@ export default async function CommunityFeed({ searchParams }: Props) {
   const { data, error } = DEMO
     ? { data: null, error: null }
     : await query;
+  // DB未構築・一時的な障害でもページは表示し、原因はサーバーログに残す
+  if (error) console.error("[community] posts の取得に失敗:", error.message);
   let posts = (data ?? []) as unknown as PostSummary[];
   if (DEMO) {
     posts = activeCategory
@@ -77,8 +79,8 @@ export default async function CommunityFeed({ searchParams }: Props) {
       {/* フィード */}
       <div className="mt-6 space-y-4">
         {error ? (
-          <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            読み込みに失敗しました。Supabase の設定（SETUP.md）をご確認ください。
+          <p className="rounded-2xl border border-dashed border-navy/20 bg-white p-8 text-center text-sm text-navy/60">
+            ただいま投稿を準備しています。少し時間をおいて、もう一度ご覧ください。
           </p>
         ) : posts.length === 0 ? (
           <EmptyState />

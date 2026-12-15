@@ -14,20 +14,20 @@
 
 | 優先 | スロット | 表示場所 | 表示サイズ・比率 | 置き場所 | 未配置時 |
 |---|---|---|---|---|---|
-| P1 | `home-hero` | トップ ファーストビュー全面（文字を重ねる） | 全幅・スマホは縦長に切り抜き（約9:16）、PCは約16:9 | `/images/home/hero.jpg` | `/hero.png`（現行） |
+| P1 ✅配置済 | `home-hero` | トップ ファーストビュー全面（文字を重ねる） | 全幅・スマホは縦長に切り抜き（約9:16）、PCは約16:9 | `/images/home/hero.jpg` | `/hero.png`（現行） |
 | P1 | `waves-hero` | 波情報 見出しカード | 幅〜768px・高さ208〜240px以上（横長カード） | `/images/waves/hero.jpg` | グラデーション |
 | P1 | `spots-hero` | 全国サーフポイント 見出しカード | 同上 | `/images/spots/hero.jpg` | グラデーション |
 | P1 | `start-cover` | はじめての方へ 冒頭写真 | スマホ16:9／PC 21:9 | `/images/start/cover.jpg` | 非表示 |
 | P1 | `school-hero` | サーフィンスクール（講師一覧）見出しカード | 横長カード | `/images/school/hero.jpg` | グラデーション |
 | P1 | `courses-hero` | オンライン講座 見出しカード | 横長カード | `/images/courses/hero.jpg` | グラデーション |
 | P1 | `partners-hero` | 周辺ガイド 見出しカード | 横長カード | `/images/partners/hero.jpg` | グラデーション |
-| P1 | OGP | SNS共有カード（全ページ共通） | 1200×630 | ベース写真 `/images/og/og-base.jpg` → ロゴ・文字を合成して `/og.jpg` を作り直し | 現行 `/og.jpg` |
+| P1 ✅作成済 | OGP | SNS共有カード（全ページ共通） | 1200×630 | トップのヒーロー写真を切り抜き、ロゴ・文字を合成した `/og.jpg`（URLは `/og.jpg?v=2`） | — |
 | P2 | `home-school` | トップ「プロと、海へ。」帯の背景 | 全幅・高さ約360px（超横長） | `/images/home/school-band.jpg` | グラデーション |
 | P2 | `service-learn` | トップ 4サービス「オンラインスクール」カード上部 | 3:2（約220〜360px幅） | `/images/home/service-learn.jpg` | 非表示（文字だけのカード） |
 | P2 | `service-rent` | 同「ギアレンタル」 | 3:2 | `/images/home/service-rent.jpg` | 非表示 |
 | P2 | `service-access` | 同「移動サポート」 | 3:2 | `/images/home/service-access.jpg` | 非表示 |
 | P2 | `service-guide` | 同「ローカルガイド」 | 3:2 | `/images/home/service-guide.jpg` | 非表示 |
-| P2 | `about-cover` | 私たちについて 冒頭写真 | スマホ16:9／PC 21:9 | `/images/about/cover.jpg` | `/hero.png`（現行） |
+| P2 | `about-cover` | 私たちについて 冒頭写真 | スマホ16:9／PC 21:9 | `/images/about/cover.jpg` | トップのヒーロー写真 |
 
 実装メモ
 - コンポーネント：`src/components/site-image.tsx`（`SlotFill`＝親いっぱいに敷く／`SlotImage`＝比率固定の枠／`PhotoCard`＝写真つき見出しカード）。
