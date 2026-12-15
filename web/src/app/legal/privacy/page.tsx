@@ -10,7 +10,7 @@ export default function PrivacyPage() {
   return (
     <SitePage
       title="プライバシーポリシー"
-      lead={`${SITE.name}（以下「当サービス」）における個人情報の取り扱い方針です。（雛形）`}
+      lead={`${SITE.name}（以下「当サービス」）における個人情報の取り扱い方針です。`}
     >
       <Section heading="1. 取得する情報">
         <p>

@@ -10,7 +10,7 @@ export default function TermsPage() {
   return (
     <SitePage
       title="利用規約"
-      lead={`${SITE.name} のご利用にあたり、以下に同意いただくものとします。（雛形）`}
+      lead={`${SITE.name} のご利用にあたり、以下に同意いただくものとします。`}
     >
       <Section heading="第1条（適用）">
         <p>本規約は、当サービスの提供条件および利用者と運営者の関係を定めるものです。</p>

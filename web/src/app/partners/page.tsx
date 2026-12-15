@@ -50,7 +50,7 @@ export default async function PartnersPage({ searchParams }: Props) {
             事業者の方へ：掲載は<span className="text-ocean">無料</span>です。
           </p>
           <p className="mt-0.5 text-xs text-navy/60">
-            レンタカー・宿泊・飲食店の方は、事業者向けログインから掲載できます。
+            レンタカー・宿泊・飲食店の方は、こちらから無料で掲載を申し込めます。
           </p>
         </div>
         <span className="shrink-0 text-teal">→</span>

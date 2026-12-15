@@ -90,7 +90,7 @@ export default function PremiumPage() {
       </div>
 
       <p className="mt-6 text-xs text-navy/40">
-        ※ 料金・特典は例です。決済は決済代行会社（PSP）を通じて処理し、カード情報は当社で保持しません。
+        ※ 決済は決済代行会社（PSP）を通じて処理し、カード情報は当社で保持しません。
         課金条件は
         <Link href="/legal/tokushoho" className="text-ocean hover:underline">特定商取引法表記</Link>
         に準じます。

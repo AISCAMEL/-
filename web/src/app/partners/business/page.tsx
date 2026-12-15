@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BusinessAccessForm } from "@/components/partners/business-access-form";
 import { SITE } from "@/lib/site";
+import { DEMO } from "@/lib/demo";
 
 export const metadata: Metadata = {
   title: "事業者の方へ｜掲載無料",
   description:
-    "レンタカー・宿泊・飲食店の方へ。周辺ガイドへの掲載は無料。事業者ログインから掲載・管理できます。",
+    "レンタカー・宿泊・飲食店の方へ。周辺ガイドへの掲載は無料。フォームから申し込めます。",
 };
 
 const BENEFITS = [
@@ -27,8 +28,10 @@ const BENEFITS = [
   },
   {
     emoji: "✏️",
-    title: "自分で編集・管理",
-    desc: "営業時間・写真・特典は、事業者ログインからいつでも更新できます。",
+    title: "変更もかんたん",
+    desc: DEMO
+      ? "営業時間・写真・特典は、事業者ログインからいつでも更新できます。"
+      : "営業時間・写真・特典の変更は、お問い合わせからいつでも承ります。",
   },
 ];
 
@@ -72,7 +75,7 @@ export default function PartnersBusinessPage() {
             <ol className="mt-2 space-y-1 text-xs text-navy/70">
               <li>1. 右のフォームから無料で申し込み</li>
               <li>2. 運営が内容を確認（2〜3営業日）</li>
-              <li>3. 事業者ログインで写真・特典を編集して公開</li>
+              <li>{DEMO ? "3. 事業者ログインで写真・特典を編集して公開" : "3. 運営が掲載ページを作成して公開"}</li>
             </ol>
           </div>
 
@@ -85,12 +88,12 @@ export default function PartnersBusinessPage() {
           </p>
         </section>
 
-        {/* 右：ログイン／申込 */}
+        {/* 右：申込（デモ時は事業者ログインも） */}
         <section>
           <div className="rounded-2xl border border-navy/10 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-semibold text-navy">事業者向けログイン</h2>
+            <h2 className="text-base font-semibold text-navy">{DEMO ? "事業者向けログイン" : "無料掲載のお申し込み"}</h2>
             <p className="mt-1 text-xs text-navy/55">
-              はじめての方は「新規掲載（無料）」から。
+              {DEMO ? "はじめての方は「新規掲載（無料）」から。" : "必要事項を入力して送信してください。2〜3営業日でご連絡します。"}
             </p>
             <div className="mt-4">
               <BusinessAccessForm />
