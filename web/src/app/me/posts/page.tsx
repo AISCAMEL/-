@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -73,7 +74,7 @@ export default async function MyPostsPage() {
                   >
                     {STATUS_LABEL[p.status] ?? p.status}
                   </span>
-                  <span className="text-navy/40">🌊 {p.like_count}</span>
+                  <span className="inline-flex items-center gap-1 text-navy/40"><Icon name="wave" size={14} label="いいね" />{p.like_count}</span>
                 </div>
                 <Link href={`/community/posts/${p.id}`} className="mt-2 block">
                   {p.title ? <p className="font-semibold text-navy">{p.title}</p> : null}

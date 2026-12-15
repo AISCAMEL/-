@@ -1,3 +1,4 @@
+import { Icon, type IconName } from "@/components/icons";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { SitePage } from "@/components/site-page";
@@ -23,9 +24,9 @@ const PREMIUM = [
 ];
 
 const REASSURANCE = [
-  { icon: "🔓", title: "いつでも解約OK", desc: "期間しばりなし。マイページからすぐ停止できます。" },
-  { icon: "🔒", title: "カード情報は持ちません", desc: "決済は決済代行（PSP）経由。安心してご利用いただけます。" },
-  { icon: "👀", title: "まずは無料プレビュー", desc: "各講座の冒頭は無料。合うと思ったら月額へ。" },
+  { icon: "unlock" as IconName, title: "いつでも解約OK", desc: "期間しばりなし。マイページからすぐ停止できます。" },
+  { icon: "lock" as IconName, title: "カード情報は持ちません", desc: "決済は決済代行（PSP）経由。安心してご利用いただけます。" },
+  { icon: "eye" as IconName, title: "まずは無料プレビュー", desc: "各講座の冒頭は無料。合うと思ったら月額へ。" },
 ];
 
 export default function PremiumPage() {
@@ -43,7 +44,7 @@ export default function PremiumPage() {
           <ul className="mt-4 space-y-2 text-sm text-navy/70">
             {FREE.map((f) => (
               <li key={f} className="flex gap-2">
-                <span className="text-teal">✓</span>
+                <Icon name="check" size={18} className="mt-0.5 text-teal" />
                 {f}
               </li>
             ))}
@@ -60,7 +61,7 @@ export default function PremiumPage() {
 
         {/* Premium */}
         <div className="flex h-full flex-col rounded-2xl border-2 border-teal bg-white p-6 shadow-sm">
-          <p className="text-sm font-semibold text-teal">✦ プレミアム</p>
+          <p className="flex items-center gap-1 text-sm font-semibold text-teal"><Icon name="sparkle" size={16} />プレミアム</p>
           <p className="mt-2 text-2xl font-semibold text-navy">
             ¥980 <span className="text-sm font-normal text-navy/50">/ 月（税込）</span>
           </p>
@@ -68,7 +69,7 @@ export default function PremiumPage() {
           <ul className="mt-4 space-y-2 text-sm text-navy/80">
             {PREMIUM.map((p) => (
               <li key={p} className="flex gap-2">
-                <span className="text-teal">✓</span>
+                <Icon name="check" size={18} className="mt-0.5 text-teal" />
                 {p}
               </li>
             ))}
@@ -100,7 +101,7 @@ export default function PremiumPage() {
       <div className="mt-8 grid gap-3 sm:grid-cols-3">
         {REASSURANCE.map((r) => (
           <div key={r.title} className="rounded-2xl border border-navy/10 bg-white p-4">
-            <p className="text-xl">{r.icon}</p>
+            <Icon name={r.icon} size={24} className="text-ocean" />
             <p className="mt-1 text-sm font-semibold text-navy">{r.title}</p>
             <p className="mt-1 text-xs leading-relaxed text-navy/55">{r.desc}</p>
           </div>

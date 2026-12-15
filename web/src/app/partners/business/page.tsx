@@ -1,3 +1,4 @@
+import { Icon, type IconName } from "@/components/icons";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BusinessAccessForm } from "@/components/partners/business-access-form";
@@ -12,22 +13,22 @@ export const metadata: Metadata = {
 
 const BENEFITS = [
   {
-    emoji: "💰",
+    icon: "coin" as IconName,
     title: "掲載は無料",
     desc: "初期費用・月額なしで掲載できます。まずは1店舗からお気軽に。",
   },
   {
-    emoji: "🌊",
+    icon: "wave" as IconName,
     title: "海に来る人に届く",
     desc: `${SITE.region.beach}に通うサーファー・来訪者に、あなたのお店を直接ご案内します。`,
   },
   {
-    emoji: "🎁",
+    icon: "gift" as IconName,
     title: "会員特典で集客",
     desc: "会員向けの特典（割引・サービス）を設定でき、来店のきっかけをつくれます。",
   },
   {
-    emoji: "✏️",
+    icon: "pen" as IconName,
     title: "変更もかんたん",
     desc: DEMO
       ? "営業時間・写真・特典は、事業者ログインからいつでも更新できます。"
@@ -59,8 +60,8 @@ export default function PartnersBusinessPage() {
                 key={b.title}
                 className="flex gap-3 rounded-2xl border border-navy/10 bg-white p-4 shadow-sm"
               >
-                <span className="text-2xl" aria-hidden>
-                  {b.emoji}
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal/10 text-teal">
+                  <Icon name={b.icon} size={22} />
                 </span>
                 <div>
                   <p className="text-sm font-semibold text-navy">{b.title}</p>

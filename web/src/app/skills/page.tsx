@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
@@ -110,7 +111,7 @@ export default async function SkillsPage({ searchParams }: Props) {
               <p className="mt-1.5 line-clamp-2 text-sm text-navy/60">{s.description}</p>
               <div className="mt-4 flex items-center justify-between text-xs text-navy/50">
                 <span>{s.owner?.display_name ?? "メンバー"}</span>
-                {s.area ? <span>📍 {s.area}</span> : null}
+                {s.area ? <span className="inline-flex items-center gap-1"><Icon name="pin" size={13} />{s.area}</span> : null}
               </div>
             </Link>
           ))

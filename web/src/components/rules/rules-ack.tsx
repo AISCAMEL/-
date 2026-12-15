@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icons";
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -76,7 +77,8 @@ export function RulesAck() {
         {allChecked ? (
           <>
             <p className="text-sm font-medium text-teal">
-              🌊 海のルールを理解しました
+              <Icon name="check-circle" size={16} className="mr-1" />
+              海のルールを理解しました
             </p>
             <p className="mt-1 text-xs text-navy/60">
               {recorded

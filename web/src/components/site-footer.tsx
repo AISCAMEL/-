@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SITE } from "@/lib/site";
 import { SponsorStrip } from "@/components/ads/ad-banner";
+import { LogoMark } from "@/components/brand";
 
 /** 全ページ共通フッター（規約・情報・サービスへの導線） */
 export function SiteFooter() {
@@ -9,8 +10,13 @@ export function SiteFooter() {
       <SponsorStrip />
       <div className="mx-auto mt-10 grid max-w-4xl gap-8 px-6 sm:grid-cols-4">
         <div>
-          <p className="text-sm font-semibold tracking-[0.18em] text-foam">{SITE.wordmark.line1}</p>
-          <p className="mt-1 text-xs tracking-[0.35em] text-teal">{SITE.wordmark.line2}</p>
+          <div className="flex items-center gap-2.5">
+            <LogoMark size={32} />
+            <div>
+              <p className="text-sm font-semibold tracking-[0.18em] text-foam">{SITE.wordmark.line1}</p>
+              <p className="mt-1 text-xs tracking-[0.35em] text-teal">{SITE.wordmark.line2}</p>
+            </div>
+          </div>
           <p className="mt-4 text-xs leading-relaxed text-sand/60">
             {SITE.tagline}
             <br />

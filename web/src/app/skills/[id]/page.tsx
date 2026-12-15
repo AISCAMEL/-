@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import type { Metadata } from "next";
 import { detailMetadata } from "@/lib/page-meta";
 import Link from "next/link";
@@ -76,7 +77,7 @@ export default async function SkillDetail({ params }: Props) {
         <p className="mt-3 whitespace-pre-wrap text-navy/80">{skill.description}</p>
         <div className="mt-6 flex items-center justify-between border-t border-navy/10 pt-4 text-sm text-navy/50">
           <span>{skill.owner?.display_name ?? "メンバー"}</span>
-          {skill.area ? <span>📍 {skill.area}</span> : null}
+          {skill.area ? <span className="inline-flex items-center gap-1"><Icon name="pin" size={13} />{skill.area}</span> : null}
         </div>
       </article>
 

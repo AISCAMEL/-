@@ -1,11 +1,13 @@
 /* eslint-disable @next/next/no-img-element */
+import { PhotoCard } from "@/components/site-image";
+import { Icon, type IconName } from "@/components/icons";
 import { AdBanner } from "@/components/ads/ad-banner";
 import Link from "next/link";
 import type { Metadata } from "next";
 import {
   PARTNER_CATEGORIES,
   PARTNER_CATEGORY_LABEL,
-  PARTNER_CATEGORY_EMOJI,
+  PARTNER_CATEGORY_ICON,
   PARTNER_CATEGORY_GRADIENT,
   isPartnerCategory,
 } from "@/lib/partners";
@@ -32,13 +34,13 @@ export default async function PartnersPage({ searchParams }: Props) {
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
       {/* Hero */}
-      <div className="rounded-2xl bg-ocean-gradient p-6 text-foam">
+      <PhotoCard slot="partners-hero">
         <p className="text-xs tracking-[0.3em] text-teal">IWASAWA AREA GUIDE</p>
         <h1 className="mt-2 text-2xl font-semibold">岩沢海岸 周辺ガイド</h1>
         <p className="mt-1 text-sm text-sand/90">
           泊まる・借りる・食べる。海の一日を、まちごと楽しむ。
         </p>
-      </div>
+      </PhotoCard>
 
       {/* 事業者向け導線（掲載無料） */}
       <Link
@@ -58,7 +60,8 @@ export default async function PartnersPage({ searchParams }: Props) {
 
       {/* 説明（会員特典） */}
       <p className="mt-4 rounded-xl border border-ocean/20 bg-white px-4 py-3 text-xs text-navy/60">
-        ℹ️ {SITE.region.beach}周辺の提携スポットです。
+        <Icon name="info" size={14} className="mr-1 text-ocean" />
+        {SITE.region.beach}周辺の提携スポットです。
         <span className="font-medium text-navy/80">会員はタイアップ特典</span>
         （割引やサービス）を受けられます。掲載内容・特典は各事業者の提供によるものです。
       </p>
@@ -72,7 +75,8 @@ export default async function PartnersPage({ searchParams }: Props) {
         {PARTNER_CATEGORIES.map((c) => (
           <Chip
             key={c.key}
-            label={`${c.emoji} ${c.label}`}
+            label={c.label}
+            icon={c.icon}
             href={`/partners?category=${c.key}`}
             active={active === c.key}
           />
@@ -88,8 +92,10 @@ export default async function PartnersPage({ searchParams }: Props) {
         </div>
       ) : (
         <div className="mt-6 rounded-2xl border-2 border-dashed border-teal/40 bg-white p-8 text-center">
-          <p className="text-2xl" aria-hidden>
-            🏨🍽🚗
+          <p className="flex justify-center gap-3 text-teal">
+            <Icon name="bed" size={28} />
+            <Icon name="utensils" size={28} />
+            <Icon name="car" size={28} />
           </p>
           <p className="mt-2 font-semibold text-navy">掲載店を募集中です</p>
           <p className="mt-1 text-sm text-navy/60">
@@ -114,17 +120,15 @@ export default async function PartnersPage({ searchParams }: Props) {
 function PartnerCard({ partner: p }: { partner: DemoPartner }) {
   return (
     <div className="flex flex-col overflow-hidden rounded-2xl border border-navy/10 bg-white shadow-sm transition hover:border-ocean/40">
-      {/* ビジュアル（画像 or カテゴリ帯グラデ＋絵文字） */}
+      {/* ビジュアル（画像 or カテゴリ帯グラデ＋アイコン） */}
       <div
         className="relative flex aspect-[16/9] items-center justify-center"
         style={p.image_url ? undefined : { backgroundImage: PARTNER_CATEGORY_GRADIENT[p.category] }}
       >
         {p.image_url ? (
-          <img src={p.image_url} alt={p.name} className="h-full w-full object-cover" />
+          <img src={p.image_url} alt={p.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
         ) : (
-          <span className="text-5xl drop-shadow-sm" aria-hidden>
-            {PARTNER_CATEGORY_EMOJI[p.category]}
-          </span>
+          <Icon name={PARTNER_CATEGORY_ICON[p.category]} size={56} strokeWidth={1.4} className="text-white drop-shadow-sm" />
         )}
         <span className="absolute left-3 top-3 rounded-full bg-white/85 px-2.5 py-0.5 text-[0.65rem] font-medium text-navy backdrop-blur">
           {PARTNER_CATEGORY_LABEL[p.category]}
@@ -144,7 +148,10 @@ function PartnerCard({ partner: p }: { partner: DemoPartner }) {
 
         {p.perk ? (
           <p className="mt-3 rounded-lg bg-teal/10 px-3 py-2 text-xs font-medium text-navy">
-            <span className="mr-1">🎁 会員特典</span>
+            <span className="mr-1 inline-flex items-center gap-1 text-teal">
+              <Icon name="gift" size={14} />
+              会員特典
+            </span>
             {p.perk}
           </p>
         ) : null}
@@ -152,19 +159,19 @@ function PartnerCard({ partner: p }: { partner: DemoPartner }) {
         <dl className="mt-3 space-y-1 text-[0.7rem] text-navy/50">
           {p.access ? (
             <div className="flex gap-1.5">
-              <dt className="shrink-0">📍</dt>
+              <dt className="shrink-0"><Icon name="pin" size={14} label="アクセス" /></dt>
               <dd>{p.access}</dd>
             </div>
           ) : null}
           {p.hours ? (
             <div className="flex gap-1.5">
-              <dt className="shrink-0">🕒</dt>
+              <dt className="shrink-0"><Icon name="clock" size={14} label="営業時間" /></dt>
               <dd>{p.hours}</dd>
             </div>
           ) : null}
           {p.tel ? (
             <div className="flex gap-1.5">
-              <dt className="shrink-0">☎️</dt>
+              <dt className="shrink-0"><Icon name="phone" size={14} label="電話" /></dt>
               <dd>{p.tel}</dd>
             </div>
           ) : null}
@@ -174,16 +181,27 @@ function PartnerCard({ partner: p }: { partner: DemoPartner }) {
   );
 }
 
-function Chip({ label, href, active }: { label: string; href: string; active: boolean }) {
+function Chip({
+  label,
+  href,
+  active,
+  icon,
+}: {
+  label: string;
+  href: string;
+  active: boolean;
+  icon?: IconName;
+}) {
   return (
     <Link
       href={href}
-      className={`rounded-full border px-3.5 py-1.5 text-sm transition ${
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition ${
         active
           ? "border-ocean bg-ocean text-foam"
           : "border-navy/15 bg-white text-navy/70 hover:border-ocean"
       }`}
     >
+      {icon ? <Icon name={icon} size={16} /> : null}
       {label}
     </Link>
   );

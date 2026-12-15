@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { useFavoriteSpots } from "@/lib/favorites";
 import { getSpotById, SPOT_LEVEL_LABEL } from "@/lib/spots";
@@ -12,7 +13,7 @@ export function FavoriteSpots({ className = "" }: { className?: string }) {
   if (spots.length === 0) return null;
   return (
     <section className={`rounded-2xl border border-navy/10 bg-white p-4 shadow-sm ${className}`}>
-      <h2 className="text-sm font-semibold text-navy">★ お気に入りのポイント</h2>
+      <h2 className="flex items-center gap-1.5 text-sm font-semibold text-navy"><Icon name="star" size={16} filled className="text-amber-400" />お気に入りのポイント</h2>
       <div className="mt-2 flex flex-wrap gap-2">
         {spots.map((s) => (
           <Link

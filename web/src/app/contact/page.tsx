@@ -24,7 +24,7 @@ export default function ContactPage() {
               rel="noreferrer"
               className="block rounded-2xl bg-teal/10 p-5 text-sm text-navy/80 transition hover:bg-teal/20"
             >
-              <p className="font-medium text-teal">LINEで相談する 🌊</p>
+              <p className="font-medium text-teal">LINEで相談する</p>
               <p className="mt-1 text-xs text-navy/60">
                 波情報・イベントもLINEでお届けします。友だち追加はこちら。
               </p>

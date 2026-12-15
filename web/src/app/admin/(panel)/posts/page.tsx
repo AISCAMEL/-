@@ -71,7 +71,7 @@ export default async function AdminPosts() {
                 <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-700">注目</span>
               ) : null}
               <span className="text-slate-400">
-                {p.author?.display_name ?? "メンバー"}・🌊{p.like_count}
+                {p.author?.display_name ?? "メンバー"}・いいね{p.like_count}
               </span>
             </div>
 

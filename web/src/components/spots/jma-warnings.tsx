@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import { getJmaWarnings, jmaAreasForSpots, jmaWarningUrl, type JmaWarning } from "@/lib/jma";
 
 const LEVEL_STYLE: Record<JmaWarning["level"], string> = {
@@ -28,7 +29,7 @@ export async function JmaWarnings({ spotIds }: { spotIds: string[] }) {
   if (active.length === 0) {
     return (
       <p className="flex flex-wrap items-center gap-x-2 rounded-xl border border-teal/30 bg-white px-4 py-2.5 text-xs text-navy/70">
-        <span className="font-medium text-teal">✅ 気象庁の警報・注意報：発表なし</span>
+        <span className="inline-flex items-center gap-1 font-medium text-teal"><Icon name="check-circle" size={15} />気象庁の警報・注意報：発表なし</span>
         <span className="text-navy/45">（{list.map((w) => w.area.label).join("・")}）</span>
       </p>
     );
@@ -44,7 +45,7 @@ export async function JmaWarnings({ spotIds }: { spotIds: string[] }) {
       }`}
     >
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-navy">⚠️ 気象庁の警報・注意報</h2>
+        <h2 className="flex items-center gap-1.5 text-sm font-semibold text-navy"><Icon name="alert" size={18} className={marineSerious ? "text-red-600" : "text-amber-600"} />気象庁の警報・注意報</h2>
         {latest ? <span className="text-[0.65rem] text-navy/50">{time(latest)} 時点</span> : null}
       </div>
 

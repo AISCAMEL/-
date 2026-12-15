@@ -1,3 +1,4 @@
+import { Icon, WeatherIcon } from "@/components/icons";
 import {
   getWaveReport,
   compass,
@@ -96,7 +97,8 @@ export async function LiveForecast({
           </span>
         ) : null}
         <span className="rounded-full bg-foam px-2.5 py-1 text-navy/70">
-          {weather.icon} {weather.text}・気温 {fmt(now.temperature, 0)}℃
+          <WeatherIcon code={now.weatherCode} size={15} className="mr-1 text-ocean" />
+          {weather.text}・気温 {fmt(now.temperature, 0)}℃
         </span>
       </div>
 
@@ -109,7 +111,7 @@ export async function LiveForecast({
               return (
                 <div key={h.time} className="w-[4.6rem] shrink-0 rounded-xl bg-foam p-2 text-center">
                   <p className="text-[0.65rem] text-navy/50">{hourLabel(h.time, hours[0].time)}</p>
-                  <p className="mt-0.5 text-base">{weatherLabel(h.weatherCode).icon}</p>
+                  <WeatherIcon code={h.weatherCode} size={20} label={weatherLabel(h.weatherCode).text} className="mx-auto mt-0.5 text-ocean" />
                   <p className="text-xs font-semibold text-navy">{fmt(h.waveHeight)}m</p>
                   <p className="text-[0.65rem] text-navy/60">{fmt(h.wavePeriod, 0)}秒</p>
                   <p className="mt-0.5 text-[0.65rem] text-navy/70">
@@ -121,7 +123,7 @@ export async function LiveForecast({
                     </p>
                   ) : null}
                   {h.precipProb != null && h.precipProb >= 30 ? (
-                    <p className="mt-0.5 text-[0.6rem] text-ocean">☔{h.precipProb}%</p>
+                    <p className="mt-0.5 flex items-center justify-center gap-0.5 text-[0.6rem] text-ocean"><Icon name="umbrella" size={11} label="降水確率" />{h.precipProb}%</p>
                   ) : null}
                 </div>
               );
@@ -153,7 +155,7 @@ export async function LiveForecast({
                       <span className="ml-1 text-navy/40">{fmt(d.waveHeightMax)}m</span>
                     </td>
                     <td className="py-1.5">{compass(d.waveDirection)}</td>
-                    <td className="py-1.5">{w.icon}</td>
+                    <td className="py-1.5"><WeatherIcon code={d.weatherCode} size={18} label={w.text} className="text-ocean" /></td>
                     <td className="py-1.5">
                       {fmt(d.windMax == null ? null : d.windMax / 3.6, 0)} m/s
                     </td>

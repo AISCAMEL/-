@@ -13,12 +13,6 @@ export function rankLabel(rank: InstructorRank): string {
   return RANK_META[rank]?.label ?? rank;
 }
 
-/** 星表示（★の数を文字で） */
-export function stars(avg: number): string {
-  const full = Math.round(avg);
-  return "★★★★★".slice(0, full) + "☆☆☆☆☆".slice(0, 5 - full);
-}
-
 export function priceLabelMonthly(price: number | null): string {
   if (price == null) return "応相談";
   return `月額 ¥${price.toLocaleString("ja-JP")}〜`;

@@ -228,11 +228,6 @@ export const TIDE_NAME_NOTE: Record<TideName, string> = {
   若潮: "小潮から大潮へ向かい、潮が動き始める",
 };
 
-export function moonEmoji(age: number): string {
-  const p = age / 29.53;
-  const icons = ["🌑", "🌒", "🌓", "🌔", "🌕", "🌖", "🌗", "🌘"];
-  return icons[Math.round(p * 8) % 8];
-}
 
 // ---- まとめ ------------------------------------------------------
 

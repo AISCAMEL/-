@@ -1,4 +1,6 @@
+import { Icon } from "@/components/icons";
 import { FavoriteSpots } from "@/components/spots/favorite-spots";
+import { PhotoCard } from "@/components/site-image";
 import { AdBanner } from "@/components/ads/ad-banner";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -38,7 +40,7 @@ export default async function SpotsPage({ searchParams }: Props) {
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
       {/* Hero */}
-      <div className="rounded-2xl bg-ocean-gradient p-6 text-foam">
+      <PhotoCard slot="spots-hero">
         <p className="text-xs tracking-[0.3em] text-teal">SURF POINTS OF JAPAN</p>
         <h1 className="mt-2 text-2xl font-semibold">全国サーフポイントガイド</h1>
         <p className="mt-1 text-sm text-sand/90">
@@ -49,10 +51,11 @@ export default async function SpotsPage({ searchParams }: Props) {
           <Count n={SURF_AREAS.length} unit="エリア" />
           <Count n={SURF_SPOTS.length} unit="ポイント" />
         </div>
-      </div>
+      </PhotoCard>
 
       <p className="mt-4 rounded-xl border border-ocean/20 bg-white px-4 py-3 text-xs text-navy/60">
-        ℹ️ 一般に公開されている情報をもとにした<span className="font-medium text-navy/80">概要ガイド</span>です。
+        <Icon name="info" size={14} className="mr-1 text-ocean" />
+        一般に公開されている情報をもとにした<span className="font-medium text-navy/80">概要ガイド</span>です。
         各エリア・ポイントのページで、予報モデルによる<span className="font-medium text-navy/80">ライブの波・風・水温</span>を確認できます。
         実際のコンディション・アクセス・ローカルルールは現地でご確認ください。
       </p>

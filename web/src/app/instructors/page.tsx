@@ -1,7 +1,9 @@
+import { Icon, Stars } from "@/components/icons";
+import { PhotoCard } from "@/components/site-image";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
-import { RANK_META, stars, priceLabelMonthly, type InstructorRank } from "@/lib/instructors";
+import { RANK_META, priceLabelMonthly, type InstructorRank } from "@/lib/instructors";
 import { Avatar } from "@/components/ui/avatar";
 import { DEMO, demoInstructors } from "@/lib/demo";
 
@@ -66,14 +68,14 @@ export default async function InstructorsPage() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
-      <div className="rounded-2xl bg-ocean-gradient p-6 text-foam">
+      <PhotoCard slot="school-hero">
         <p className="text-xs tracking-[0.3em] text-teal">SURF SCHOOL</p>
         <h1 className="mt-2 text-2xl font-semibold">プロと、海へ。</h1>
         <p className="mt-1 text-sm text-sand/90">
           トッププロ・トップアマ・認定インストラクター。
           初めての一本から、あなたのペースで。登録は無料です。
         </p>
-      </div>
+      </PhotoCard>
 
       <div className="mt-6 space-y-4">
         {rows.length === 0 ? (
@@ -105,7 +107,7 @@ export default async function InstructorsPage() {
                       </div>
                       <p className="mt-1 font-semibold text-navy">{r.name}</p>
                       <p className="text-xs text-amber-500">
-                        {stars(r.rating_avg)}{" "}
+                        <Stars value={r.rating_avg} size={13} className="align-[-0.15em]" />{" "}
                         <span className="text-navy/40">
                           {r.rating_avg.toFixed(1)}（{r.rating_count}件）
                         </span>
@@ -120,7 +122,12 @@ export default async function InstructorsPage() {
                   <p className="mt-3 text-sm text-navy/70">{r.headline}</p>
                 ) : null}
                 <p className="mt-2 text-xs text-navy/40">
-                  {r.home_break ? `📍 ${r.home_break}` : ""}
+                  {r.home_break ? (
+                    <span className="inline-flex items-center gap-1">
+                      <Icon name="pin" size={13} />
+                      {r.home_break}
+                    </span>
+                  ) : null}
                   {r.years ? `・経験${r.years}年` : ""}
                 </p>
               </Link>

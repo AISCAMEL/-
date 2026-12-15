@@ -1,3 +1,4 @@
+import { Icon, type IconName } from "@/components/icons";
 import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -11,11 +12,11 @@ export const metadata: Metadata = {
   description: `海のルール・マナー・安全の注意事項。ルールを知り、プロに習い、海に入る。${SITE.name} のスタンス。`,
 };
 
-const SAFETY = [
-  { icon: "🌊", t: "離岸流（リップカレント）を知る", d: "沖へ流れる速い流れ。捕まったら岸に平行に泳いで脱出。無理に逆らわない。" },
-  { icon: "📏", t: "自分のレベルに合った海況で", d: "サイズ・風・混雑を確認。大きい日・風の強い日は無理をしない。" },
-  { icon: "👥", t: "できるだけ一人で入らない", d: "初めは仲間や講師と。体調が悪い日は入らない。" },
-  { icon: "🩱", t: "装備と準備", d: "リーシュ必須。準備運動、寒さ・日焼け・水分対策を。" },
+const SAFETY: { icon: IconName; t: string; d: string }[] = [
+  { icon: "wave", t: "離岸流（リップカレント）を知る", d: "沖へ流れる速い流れ。捕まったら岸に平行に泳いで脱出。無理に逆らわない。" },
+  { icon: "ruler", t: "自分のレベルに合った海況で", d: "サイズ・風・混雑を確認。大きい日・風の強い日は無理をしない。" },
+  { icon: "users", t: "できるだけ一人で入らない", d: "初めは仲間や講師と。体調が悪い日は入らない。" },
+  { icon: "shirt", t: "装備と準備", d: "リーシュ必須。準備運動、寒さ・日焼け・水分対策を。" },
 ];
 
 const RULES = [
@@ -31,11 +32,11 @@ const MANNERS = [
   { t: "環境とマナー", d: "ゴミは必ず持ち帰る。駐車は決められた場所に、着替えは人目に配慮して。地域あっての海です。" },
 ];
 
-function Card({ icon, t, d }: { icon?: string; t: string; d: string }) {
+function Card({ icon, t, d }: { icon?: IconName; t: string; d: string }) {
   return (
     <div className="rounded-2xl border border-navy/10 bg-white p-5">
       <p className="font-semibold text-navy">
-        {icon ? <span className="mr-1.5">{icon}</span> : null}
+        {icon ? <Icon name={icon} size={18} className="mr-1.5 text-ocean" /> : null}
         {t}
       </p>
       <p className="mt-1.5 text-sm leading-relaxed text-navy/70">{d}</p>
@@ -80,19 +81,19 @@ export default function RulesPage() {
         </section>
 
         {/* 安全の注意事項 */}
-        <h2 className="mt-8 text-sm font-semibold text-navy/70">⚠️ 安全の注意事項</h2>
+        <h2 className="mt-8 flex items-center gap-1.5 text-sm font-semibold text-navy/70"><Icon name="alert" size={18} className="text-ocean" />安全の注意事項</h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {SAFETY.map((s) => <Card key={s.t} {...s} />)}
         </div>
 
         {/* ルール */}
-        <h2 className="mt-8 text-sm font-semibold text-navy/70">📜 サーフィンのルール</h2>
+        <h2 className="mt-8 flex items-center gap-1.5 text-sm font-semibold text-navy/70"><Icon name="book" size={18} className="text-ocean" />サーフィンのルール</h2>
         <div className="mt-3 space-y-3">
           {RULES.map((r) => <Card key={r.t} {...r} />)}
         </div>
 
         {/* マナー */}
-        <h2 className="mt-8 text-sm font-semibold text-navy/70">🤝 海とローカルのマナー</h2>
+        <h2 className="mt-8 flex items-center gap-1.5 text-sm font-semibold text-navy/70"><Icon name="handshake" size={18} className="text-ocean" />海とローカルのマナー</h2>
         <div className="mt-3 space-y-3">
           {MANNERS.map((m) => <Card key={m.t} {...m} />)}
         </div>
@@ -107,11 +108,11 @@ export default function RulesPage() {
         {/* 補足導線 */}
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
           <Link href="/instructors" className="rounded-2xl border border-navy/10 bg-white p-5 transition hover:border-ocean/40">
-            <p className="font-semibold text-navy">🏄 プロに習う</p>
+            <p className="flex items-center gap-1.5 font-semibold text-navy"><Icon name="surfboard" size={18} className="text-ocean" />プロに習う</p>
             <p className="mt-1 text-sm text-navy/60">はじめの一本は、認定インストラクターと一緒に。</p>
           </Link>
           <Link href="/community" className="rounded-2xl border border-navy/10 bg-white p-5 transition hover:border-ocean/40">
-            <p className="font-semibold text-navy">💬 わからないことを聞く</p>
+            <p className="flex items-center gap-1.5 font-semibold text-navy"><Icon name="chat" size={18} className="text-ocean" />わからないことを聞く</p>
             <p className="mt-1 text-sm text-navy/60">コミュニティで、初心者の質問も歓迎です。</p>
           </Link>
         </div>

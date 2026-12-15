@@ -1,4 +1,5 @@
-import { getTideReport, moonEmoji, TIDE_NAME_NOTE, type TideDay } from "@/lib/tide";
+import { getTideReport, TIDE_NAME_NOTE, type TideDay } from "@/lib/tide";
+import { Icon, MoonIcon } from "@/components/icons";
 
 function fmtIn(min: number): string {
   const h = Math.floor(min / 60);
@@ -69,14 +70,15 @@ export async function TideCard({ spotId, title = "潮回り" }: { spotId: string
   return (
     <section className="rounded-2xl border border-navy/10 bg-white p-5 shadow-sm">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold text-navy">🌊 {title}</h2>
+        <h2 className="flex items-center gap-1.5 text-base font-semibold text-navy"><Icon name="tide" size={20} className="text-ocean" />{title}</h2>
         <span className="text-[0.65rem] text-navy/40">{t.station.name}の潮位表</span>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <span className="rounded-full bg-ocean px-3 py-1 text-sm font-semibold text-foam">{t.name}</span>
-        <span className="text-xs text-navy/60">
-          {moonEmoji(t.moonAge)} 月齢 {t.moonAge}
+        <span className="inline-flex items-center gap-1 text-xs text-navy/60">
+          <MoonIcon age={t.moonAge} size={16} className="text-navy/70" />
+          月齢 {t.moonAge}
         </span>
       </div>
       <p className="mt-1.5 text-xs text-navy/60">{TIDE_NAME_NOTE[t.name]}</p>
@@ -84,8 +86,13 @@ export async function TideCard({ spotId, title = "潮回り" }: { spotId: string
       <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
         <div className="rounded-xl bg-foam p-3">
           <p className="text-[0.65rem] text-navy/45">いまの潮</p>
-          <p className="mt-1 font-semibold text-navy">
-            {t.now.trend === "上げ" ? "↗ 上げ潮" : t.now.trend === "下げ" ? "↘ 下げ潮" : "→ 潮止まり"}
+          <p className="mt-1 flex items-center gap-1 font-semibold text-navy">
+            <Icon
+              name={t.now.trend === "上げ" ? "trend-up" : t.now.trend === "下げ" ? "trend-down" : "arrow-right"}
+              size={17}
+              className="text-ocean"
+            />
+            {t.now.trend === "上げ" ? "上げ潮" : t.now.trend === "下げ" ? "下げ潮" : "潮止まり"}
           </p>
           <p className="text-[0.65rem] text-navy/55">潮位 {t.now.height}cm</p>
         </div>

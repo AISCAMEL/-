@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import type { Metadata } from "next";
 import { detailMetadata } from "@/lib/page-meta";
 /* eslint-disable @next/next/no-img-element */
@@ -116,9 +117,9 @@ export default async function CourseDetail({ params }: Props) {
               {l.is_free ? (
                 <span className="rounded-full bg-teal/15 px-2.5 py-0.5 text-xs font-medium text-teal">無料</span>
               ) : locked ? (
-                <span className="text-xs text-navy/40">🔒 プレミアム</span>
+                <span className="inline-flex items-center gap-1 text-xs text-navy/40"><Icon name="lock" size={13} />プレミアム</span>
               ) : (
-                <span className="text-xs text-ocean">▶ 見る</span>
+                <span className="inline-flex items-center gap-1 text-xs text-ocean"><Icon name="play" size={12} filled />見る</span>
               )}
             </Link>
           );

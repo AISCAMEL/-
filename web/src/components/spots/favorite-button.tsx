@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icons";
 import { useFavoriteSpots, toggleFavoriteSpot } from "@/lib/favorites";
 
 /** ポイントのお気に入り登録ボタン（ログイン不要） */
@@ -16,7 +17,8 @@ export function FavoriteButton({ spotId, name }: { spotId: string; name: string 
         on ? "bg-white text-ocean" : "bg-white/15 text-foam hover:bg-white/25"
       }`}
     >
-      {on ? "★ お気に入り" : "☆ お気に入りに追加"}
+      <Icon name="star" size={15} filled={on} className="mr-1" />
+      {on ? "お気に入り" : "お気に入りに追加"}
     </button>
   );
 }

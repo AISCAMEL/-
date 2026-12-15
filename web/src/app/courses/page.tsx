@@ -1,4 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
+import { PhotoCard } from "@/components/site-image";
+import { Icon } from "@/components/icons";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
@@ -63,7 +65,7 @@ export default async function CoursesPage() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
-      <div className="rounded-2xl bg-ocean-gradient p-6 text-foam">
+      <PhotoCard slot="courses-hero">
         <p className="text-xs tracking-[0.3em] text-teal">ONLINE COURSE</p>
         <h1 className="mt-2 text-2xl font-semibold">動画とマニュアルで、家から学ぶ。</h1>
         <p className="mt-1 text-sm text-sand/90">
@@ -75,10 +77,11 @@ export default async function CoursesPage() {
             href="/premium"
             className="mt-4 inline-block rounded-full bg-teal px-5 py-2 text-sm font-medium text-navy transition hover:bg-foam"
           >
-            ✦ プレミアムを見る
+            <Icon name="sparkle" size={15} className="mr-1" />
+            プレミアムを見る
           </Link>
         ) : null}
-      </div>
+      </PhotoCard>
 
       <div className="mt-6 space-y-4">
         {cards.map((c) => (
@@ -88,7 +91,7 @@ export default async function CoursesPage() {
             className="flex gap-4 overflow-hidden rounded-2xl border border-navy/10 bg-white p-3 shadow-sm transition hover:border-ocean/40"
           >
             {c.cover_url ? (
-              <img src={c.cover_url} alt={c.title} className="h-24 w-36 shrink-0 rounded-xl object-cover" />
+              <img src={c.cover_url} alt={c.title} loading="lazy" decoding="async" className="h-24 w-36 shrink-0 rounded-xl object-cover" />
             ) : null}
             <div className="min-w-0 flex-1">
               <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${LEVEL_BADGE[c.level]}`}>

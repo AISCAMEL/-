@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { useEffect } from "react";
 
@@ -11,7 +12,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
 
   return (
     <main className="flex min-h-[70vh] flex-col items-center justify-center bg-foam px-6 text-center">
-      <p className="text-4xl">🌊</p>
+      <Icon name="wave" size={44} className="text-ocean" />
       <h1 className="mt-3 text-xl font-semibold text-navy">うまく表示できませんでした</h1>
       <p className="mt-2 text-sm text-navy/60">一時的な不具合の可能性があります。少し時間をおいて、もう一度お試しください。</p>
       <div className="mt-6 flex gap-2">

@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -33,7 +34,8 @@ export default async function ApplyPage({ params }: Props) {
       {learnedRules ? (
         <>
           <div className="mt-6 flex items-center gap-2 rounded-xl bg-teal/10 px-4 py-3 text-sm text-teal">
-            🌊 <span>海のルール 学習済み。安全への一歩、ありがとうございます。</span>
+            <Icon name="check-circle" size={18} />
+            <span>海のルール 学習済み。安全への一歩、ありがとうございます。</span>
           </div>
           <div className="mt-6">
             <ApplyForm skillId={id} />

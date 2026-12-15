@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { channelStatus } from "@/lib/integrations";
@@ -54,9 +55,10 @@ export default async function AdminSuppliers() {
             : "border-amber-300 bg-amber-50 text-amber-700"
         }`}
       >
+        <Icon name={baseConnected ? "check-circle" : "alert"} size={16} className="mr-1.5" />
         {baseConnected
-          ? "✅ BASE 接続済み。「BASEに掲載」で自動出品されます。"
-          : "⚠️ BASE 未接続。BASE_API_ACCESS_TOKEN を設定すると自動掲載できます（各サービスのアカウント・APIキーが必要です）。"}
+          ? "BASE 接続済み。「BASEに掲載」で自動出品されます。"
+          : "BASE 未接続。BASE_API_ACCESS_TOKEN を設定すると自動掲載できます（各サービスのアカウント・APIキーが必要です）。"}
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">

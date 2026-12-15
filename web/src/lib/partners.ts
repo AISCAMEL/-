@@ -1,3 +1,4 @@
+import type { IconName } from "@/components/icons";
 // ============================================================
 // 地域タイアップ（周辺スポット）
 // ------------------------------------------------------------
@@ -10,19 +11,19 @@
 
 export type PartnerCategory = "rentalcar" | "stay" | "eat";
 
-export const PARTNER_CATEGORIES: { key: PartnerCategory; label: string; emoji: string }[] = [
-  { key: "rentalcar", label: "レンタカー", emoji: "🚗" },
-  { key: "stay", label: "宿泊", emoji: "🏨" },
-  { key: "eat", label: "食べる", emoji: "🍽" },
+export const PARTNER_CATEGORIES: { key: PartnerCategory; label: string; icon: IconName }[] = [
+  { key: "rentalcar", label: "レンタカー", icon: "car" },
+  { key: "stay", label: "宿泊", icon: "bed" },
+  { key: "eat", label: "食べる", icon: "utensils" },
 ];
 
 export const PARTNER_CATEGORY_LABEL: Record<PartnerCategory, string> = Object.fromEntries(
   PARTNER_CATEGORIES.map((c) => [c.key, c.label]),
 ) as Record<PartnerCategory, string>;
 
-export const PARTNER_CATEGORY_EMOJI: Record<PartnerCategory, string> = Object.fromEntries(
-  PARTNER_CATEGORIES.map((c) => [c.key, c.emoji]),
-) as Record<PartnerCategory, string>;
+export const PARTNER_CATEGORY_ICON: Record<PartnerCategory, IconName> = Object.fromEntries(
+  PARTNER_CATEGORIES.map((c) => [c.key, c.icon]),
+) as Record<PartnerCategory, IconName>;
 
 /** カテゴリごとの帯グラデ（画像未設定時のプレースホルダ背景） */
 export const PARTNER_CATEGORY_GRADIENT: Record<PartnerCategory, string> = {

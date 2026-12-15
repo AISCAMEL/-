@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import { AdBanner } from "@/components/ads/ad-banner";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -69,7 +70,8 @@ export default async function AreaDetailPage({ params }: Props) {
       </dl>
 
       <p className="mt-4 rounded-xl border border-ocean/20 bg-white px-4 py-3 text-sm leading-relaxed text-navy/75">
-        💡 {area.tips}
+        <Icon name="lightbulb" size={16} className="mr-1 text-ocean" />
+        {area.tips}
       </p>
 
       {/* 気象庁の警報・注意報 */}
@@ -139,9 +141,9 @@ export default async function AreaDetailPage({ params }: Props) {
               </div>
               <p className="mt-2 text-xs leading-relaxed text-navy/65">{s.summary}</p>
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.7rem] text-navy/50">
-                <span>🌊 {SPOT_TYPE_LABEL[s.type]}</span>
-                <span>📅 {s.bestSeason}</span>
-                <span>👥 {CROWD_LABEL[s.crowd]}</span>
+                <span className="inline-flex items-center gap-1"><Icon name="wave" size={13} />{SPOT_TYPE_LABEL[s.type]}</span>
+                <span className="inline-flex items-center gap-1"><Icon name="calendar" size={13} label="ベストシーズン" />{s.bestSeason}</span>
+                <span className="inline-flex items-center gap-1"><Icon name="users" size={13} label="混雑度" />{CROWD_LABEL[s.crowd]}</span>
                 <span className="ml-auto font-medium text-ocean">波予報・詳細 →</span>
               </div>
             </Link>

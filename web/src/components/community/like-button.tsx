@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icons";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -63,7 +64,8 @@ export function LikeButton({
           : "border-navy/15 text-navy/60 hover:border-teal"
       }`}
     >
-      🌊 <span>{count}</span>
+      <Icon name="wave" size={16} />
+      <span>{count}</span>
     </button>
   );
 }

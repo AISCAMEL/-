@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icons";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -90,12 +91,12 @@ export function ReviewForm({
             onClick={() => setRating(n)}
             onMouseEnter={() => setHover(n)}
             onMouseLeave={() => setHover(0)}
-            className={`text-2xl leading-none ${
+            className={`leading-none ${
               n <= (hover || rating) ? "text-amber-400" : "text-navy/20"
             }`}
             aria-label={`${n}つ星`}
           >
-            ★
+            <Icon name="star" size={28} filled={n <= (hover || rating)} />
           </button>
         ))}
         <span className="ml-2 text-sm text-navy/50">{rating}.0</span>

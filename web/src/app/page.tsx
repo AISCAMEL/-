@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import { AdBanner } from "@/components/ads/ad-banner";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -7,15 +8,18 @@ import { Brand } from "@/components/brand";
 import { SiteFooter } from "@/components/site-footer";
 import { MAIN_NAV } from "@/lib/nav";
 import { SITE } from "@/lib/site";
+import { SlotFill, SlotImage } from "@/components/site-image";
+import { slotSrc } from "@/lib/images";
+import type { ImageSlotKey } from "@/lib/images";
 
 // 「今日の岩沢」を10分ごとに更新
 export const revalidate = 600;
 
-const SERVICES = [
-  { title: "オンラインスクール", desc: "海に入る前の不安を、家で解消。" },
-  { title: "ギアレンタル", desc: "ボードもウェットも、手ぶらで。" },
-  { title: "移動サポート", desc: "駅・ICから海まで、来やすく。" },
-  { title: "ローカルガイド", desc: "その日の海を、地元の目線で。" },
+const SERVICES: { title: string; desc: string; slot: ImageSlotKey }[] = [
+  { title: "オンラインスクール", desc: "海に入る前の不安を、家で解消。", slot: "service-learn" },
+  { title: "ギアレンタル", desc: "ボードもウェットも、手ぶらで。", slot: "service-rent" },
+  { title: "移動サポート", desc: "駅・ICから海まで、来やすく。", slot: "service-access" },
+  { title: "ローカルガイド", desc: "その日の海を、地元の目線で。", slot: "service-guide" },
 ];
 
 export default function Home() {
@@ -43,13 +47,17 @@ export default function Home() {
       </header>
 
       {/* Hero */}
-      <section
-        className="bg-ocean-gradient flex flex-1 flex-col items-center justify-center bg-cover bg-center px-6 py-24 text-center text-foam"
-        style={{
-          backgroundImage:
-            "linear-gradient(150deg, rgba(10,95,156,0.78) 0%, rgba(14,111,174,0.55) 45%, rgba(31,192,176,0.45) 100%), url('/hero.png')",
-        }}
-      >
+      <section className="bg-ocean-gradient relative isolate flex min-h-[34rem] flex-1 flex-col items-center justify-center overflow-hidden px-6 py-24 text-center text-foam">
+        {/* 写真：/images/home/hero.jpg（未配置のあいだは /hero.png）。src/lib/images.ts の home-hero */}
+        <SlotFill slot="home-hero" decorative className="-z-20" />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10"
+          style={{
+            background:
+              "linear-gradient(150deg, rgba(11,37,64,0.80) 0%, rgba(10,95,156,0.55) 50%, rgba(20,198,166,0.35) 100%)",
+          }}
+        />
         <p className="text-sm tracking-[0.4em] text-teal">{SITE.name}</p>
         <h1 className="mt-6 text-4xl font-semibold leading-tight md:text-6xl">
           {SITE.tagline}
@@ -94,10 +102,13 @@ export default function Home() {
             {SERVICES.map((s) => (
               <div
                 key={s.title}
-                className="rounded-2xl border border-navy/10 bg-white p-5 shadow-sm"
+                className="overflow-hidden rounded-2xl border border-navy/10 bg-white shadow-sm"
               >
-                <h3 className="font-semibold text-ocean">{s.title}</h3>
-                <p className="mt-2 text-sm text-navy/60">{s.desc}</p>
+                <SlotImage slot={s.slot} ratio="3 / 2" />
+                <div className="p-5">
+                  <h3 className="font-semibold text-ocean">{s.title}</h3>
+                  <p className="mt-2 text-sm text-navy/60">{s.desc}</p>
+                </div>
               </div>
             ))}
           </div>
@@ -130,24 +141,28 @@ export default function Home() {
               href="/waves"
               className="rounded-full border border-teal/40 px-5 py-2 font-medium text-teal transition hover:bg-teal hover:text-navy"
             >
-              今日の波情報 🌊
+              <Icon name="wave" size={18} className="mr-1.5" />
+              今日の波情報
             </Link>
             <Link
               href="/spots"
               className="rounded-full border border-ocean/30 px-5 py-2 font-medium text-ocean transition hover:bg-ocean hover:text-foam"
             >
-              全国サーフポイント 🗾
+              <Icon name="map" size={18} className="mr-1.5" />
+              全国サーフポイント
             </Link>
             <Link
               href="/partners"
               className="rounded-full border border-ocean/30 px-5 py-2 font-medium text-ocean transition hover:bg-ocean hover:text-foam"
             >
-              周辺ガイド 🚗🏨🍽
+              <Icon name="car" size={18} className="mr-1.5" />
+              周辺ガイド
             </Link>
           </div>
           <div className="mt-8 rounded-2xl border border-teal/30 bg-teal/5 p-5 text-center">
             <p className="text-sm font-semibold text-navy">
-              🌊 海に入る前に、ルールとマナーを。
+              <Icon name="lifebuoy" size={18} className="mr-1.5 text-teal" />
+              海に入る前に、ルールとマナーを。
             </p>
             <p className="mt-1 text-xs text-navy/60">
               道具を揃えて終わり、ではなく——知って、プロに習って、海に入る。
@@ -168,7 +183,12 @@ export default function Home() {
       </section>
 
       {/* サーフィンスクール（プロ講師）*/}
-      <section className="bg-ocean-gradient px-6 py-16 text-foam">
+      <section className="bg-ocean-gradient relative isolate overflow-hidden px-6 py-16 text-foam">
+        <SlotFill slot="home-school" decorative className="-z-20" />
+        {/* 写真があるときだけ、文字が読めるよう濃紺を重ねる */}
+        {slotSrc("home-school") ? (
+          <div aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-b from-navy/80 via-deep/60 to-navy/85" />
+        ) : null}
         <div className="mx-auto max-w-3xl text-center">
           <p className="text-xs tracking-[0.3em] text-teal">SURF SCHOOL</p>
           <h2 className="mt-3 text-2xl font-semibold">プロと、海へ。</h2>

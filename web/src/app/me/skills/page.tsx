@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -111,7 +112,8 @@ export default async function MySkillsPage() {
                   {r.applicant?.display_name ?? "メンバー"} さんから
                   {r.applicant?.rules_ack_at ? (
                     <span className="rounded-full bg-teal/15 px-2 py-0.5 text-[0.65rem] font-medium text-teal">
-                      🌊 ルール学習済み
+                      <Icon name="lifebuoy" size={13} className="mr-1" />
+                      ルール学習済み
                     </span>
                   ) : (
                     <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[0.65rem] text-amber-700">

@@ -96,35 +96,35 @@ export function windLabel(speed: number | null): string {
   return "強い";
 }
 
-/** WMO天気コード → 絵文字＋日本語 */
-export function weatherLabel(code: number | null): { icon: string; text: string } {
-  if (code == null) return { icon: "🌊", text: "—" };
-  const map: Record<number, { icon: string; text: string }> = {
-    0: { icon: "☀️", text: "快晴" },
-    1: { icon: "🌤️", text: "晴れ" },
-    2: { icon: "⛅", text: "晴れ時々くもり" },
-    3: { icon: "☁️", text: "くもり" },
-    45: { icon: "🌫️", text: "霧" },
-    48: { icon: "🌫️", text: "霧" },
-    51: { icon: "🌦️", text: "霧雨" },
-    53: { icon: "🌦️", text: "霧雨" },
-    55: { icon: "🌦️", text: "霧雨" },
-    61: { icon: "🌧️", text: "小雨" },
-    63: { icon: "🌧️", text: "雨" },
-    65: { icon: "🌧️", text: "強い雨" },
-    71: { icon: "🌨️", text: "小雪" },
-    73: { icon: "🌨️", text: "雪" },
-    75: { icon: "🌨️", text: "強い雪" },
-    80: { icon: "🌦️", text: "にわか雨" },
-    81: { icon: "🌦️", text: "にわか雨" },
-    82: { icon: "⛈️", text: "激しいにわか雨" },
-    85: { icon: "🌨️", text: "にわか雪" },
-    86: { icon: "🌨️", text: "にわか雪" },
-    95: { icon: "⛈️", text: "雷雨" },
-    96: { icon: "⛈️", text: "雷雨（ひょう）" },
-    99: { icon: "⛈️", text: "雷雨（ひょう）" },
+/** WMO天気コード → 日本語（アイコンは components/icons の WeatherIcon） */
+export function weatherLabel(code: number | null): { text: string } {
+  if (code == null) return { text: "—" };
+  const map: Record<number, { text: string }> = {
+    0: { text: "快晴" },
+    1: { text: "晴れ" },
+    2: { text: "晴れ時々くもり" },
+    3: { text: "くもり" },
+    45: { text: "霧" },
+    48: { text: "霧" },
+    51: { text: "霧雨" },
+    53: { text: "霧雨" },
+    55: { text: "霧雨" },
+    61: { text: "小雨" },
+    63: { text: "雨" },
+    65: { text: "強い雨" },
+    71: { text: "小雪" },
+    73: { text: "雪" },
+    75: { text: "強い雪" },
+    80: { text: "にわか雨" },
+    81: { text: "にわか雨" },
+    82: { text: "激しいにわか雨" },
+    85: { text: "にわか雪" },
+    86: { text: "にわか雪" },
+    95: { text: "雷雨" },
+    96: { text: "雷雨（ひょう）" },
+    99: { text: "雷雨（ひょう）" },
   };
-  return map[code] ?? { icon: "🌊", text: "—" };
+  return map[code] ?? { text: "—" };
 }
 
 /** 水温 → ウェットの目安 */

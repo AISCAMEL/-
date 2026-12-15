@@ -61,7 +61,7 @@ const WORDS: { w: string; d: string }[] = [
 
 export default function StartPage() {
   return (
-    <SitePage title="はじめての方へ" lead="サーフィンをやってみたい人が、安心して最初の一本に乗るまでの5ステップ。">
+    <SitePage cover="start-cover" title="はじめての方へ" lead="サーフィンをやってみたい人が、安心して最初の一本に乗るまでの5ステップ。">
       <ol className="space-y-3">
         {STEPS.map((s) => (
           <li key={s.n} className="flex gap-4 rounded-2xl border border-navy/10 bg-white p-5 shadow-sm">

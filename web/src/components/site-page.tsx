@@ -2,15 +2,20 @@ import Link from "next/link";
 import { Brand } from "@/components/brand";
 import { SiteFooter } from "@/components/site-footer";
 import { MAIN_NAV } from "@/lib/nav";
+import { SlotImage } from "@/components/site-image";
+import type { ImageSlotKey } from "@/lib/images";
 
 /** 情報・法務ページの共通ガード（ヘッダー＋本文＋フッター） */
 export function SitePage({
   title,
   lead,
+  cover,
   children,
 }: {
   title: string;
   lead?: string;
+  /** ページ冒頭の写真（スロット未配置なら表示しない） */
+  cover?: ImageSlotKey;
   children: React.ReactNode;
 }) {
   return (
@@ -32,6 +37,9 @@ export function SitePage({
       </header>
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
+        {cover ? (
+          <SlotImage slot={cover} ratio="" className="mb-8 aspect-video rounded-2xl shadow-sm sm:aspect-[21/9]" />
+        ) : null}
         <h1 className="text-2xl font-semibold text-navy">{title}</h1>
         {lead ? <p className="mt-2 text-sm text-navy/60">{lead}</p> : null}
         <div className="mt-8">{children}</div>

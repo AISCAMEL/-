@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import type { Metadata } from "next";
 import { detailMetadata } from "@/lib/page-meta";
 import Link from "next/link";
@@ -82,7 +83,8 @@ export default async function ArticleDetail({ params }: Props) {
           href="/instructors"
           className="inline-block rounded-full bg-teal px-6 py-2.5 text-sm font-medium text-navy transition hover:bg-ocean hover:text-foam"
         >
-          この著者のスクールを見る 🏄
+          この著者のスクールを見る
+          <Icon name="surfboard" size={15} className="ml-1" />
         </Link>
       </div>
     </main>

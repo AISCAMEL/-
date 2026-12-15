@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import type { Metadata } from "next";
 import { detailMetadata } from "@/lib/page-meta";
 import Link from "next/link";
@@ -71,7 +72,8 @@ export default async function PostDetail({ params }: Props) {
               {demoPost.author?.display_name ?? "メンバー"}
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-navy/15 px-4 py-1.5 text-sm text-navy/60">
-              🌊 {demoPost.like_count}
+              <Icon name="wave" size={16} />
+              {demoPost.like_count}
             </span>
           </div>
         </article>

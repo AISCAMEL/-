@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { CATEGORY_LABEL, type Category } from "@/lib/community";
 
@@ -38,7 +39,7 @@ export function PostCard({
       </p>
       <div className="mt-4 flex items-center justify-between text-xs text-navy/50">
         <span>{post.author?.display_name ?? "メンバー"}</span>
-        <span>🌊 {post.like_count}</span>
+        <span className="inline-flex items-center gap-1"><Icon name="wave" size={14} label="いいね" />{post.like_count}</span>
       </div>
     </article>
   );

@@ -1,3 +1,4 @@
+import { Icon, type IconName } from "@/components/icons";
 import { getWaveReport, vibe, waveSizeLabel, compass } from "@/lib/waves";
 import { windRelation, WIND_RELATION_META } from "@/lib/spots";
 import { resolvePlace } from "@/lib/ai/forecast-digest";
@@ -50,12 +51,14 @@ export async function AiWaveAdvice({ placeId }: { placeId: string }) {
     <section className="overflow-hidden rounded-2xl border border-teal/30 bg-white shadow-sm">
       <div className="bg-ocean-gradient px-5 py-4 text-foam">
         <div className="flex items-center justify-between gap-2">
-          <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[0.7rem] font-medium">
-            ✨ AI波解説
+          <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[0.7rem] font-medium">
+            <Icon name="sparkle" size={13} />
+            AI波解説
           </span>
-          <span className="text-sm tracking-widest" aria-label={`コンディション ${advice.rating} / 5`}>
-            {"🌊".repeat(advice.rating)}
-            <span className="opacity-30">{"🌊".repeat(5 - advice.rating)}</span>
+          <span className="inline-flex gap-0.5" role="img" aria-label={`コンディション 5段階中${advice.rating}`}>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <Icon key={i} name="wave" size={18} className={i < advice.rating ? "" : "opacity-30"} />
+            ))}
           </span>
         </div>
         <p className="mt-2 text-lg font-semibold">{advice.headline}</p>
@@ -63,12 +66,12 @@ export async function AiWaveAdvice({ placeId }: { placeId: string }) {
       </div>
 
       <dl className="grid gap-3 p-5 text-sm sm:grid-cols-2">
-        <Item icon="⏰" label="おすすめの時間帯" text={advice.best_time} />
-        <Item icon="🔰" label="初心者の方へ" text={advice.beginner} />
-        <Item icon="🏄" label="中・上級者の方へ" text={advice.experienced} />
-        <Item icon="🧥" label="ウェット・持ち物" text={advice.gear} />
-        <Item icon="⚠️" label="安全面" text={advice.caution} />
-        <Item icon="📅" label="この先の見通し" text={advice.outlook} />
+        <Item icon="clock" label="おすすめの時間帯" text={advice.best_time} />
+        <Item icon="beginner" label="初心者の方へ" text={advice.beginner} />
+        <Item icon="surfboard" label="中・上級者の方へ" text={advice.experienced} />
+        <Item icon="shirt" label="ウェット・持ち物" text={advice.gear} />
+        <Item icon="alert" label="安全面" text={advice.caution} />
+        <Item icon="calendar" label="この先の見通し" text={advice.outlook} />
       </dl>
 
       <p className="border-t border-navy/5 px-5 py-2.5 text-[0.65rem] text-navy/40">
@@ -78,11 +81,12 @@ export async function AiWaveAdvice({ placeId }: { placeId: string }) {
   );
 }
 
-function Item({ icon, label, text }: { icon: string; label: string; text: string }) {
+function Item({ icon, label, text }: { icon: IconName; label: string; text: string }) {
   return (
     <div className="rounded-xl bg-foam px-3 py-2.5">
-      <dt className="text-[0.7rem] text-navy/50">
-        {icon} {label}
+      <dt className="flex items-center gap-1 text-[0.7rem] text-navy/50">
+        <Icon name={icon} size={14} className="text-ocean" />
+        {label}
       </dt>
       <dd className="mt-0.5 leading-relaxed text-navy/85">{text}</dd>
     </div>
@@ -92,7 +96,7 @@ function Item({ icon, label, text }: { icon: string; label: string; text: string
 export function AiWaveAdviceSkeleton() {
   return (
     <section className="animate-pulse rounded-2xl border border-teal/30 bg-white p-5 shadow-sm">
-      <p className="text-xs font-medium text-teal">✨ AIが波を読んでいます…</p>
+      <p className="flex items-center gap-1 text-xs font-medium text-teal"><Icon name="sparkle" size={14} />AIが波を読んでいます…</p>
       <div className="mt-3 h-4 w-2/3 rounded bg-foam" />
       <div className="mt-2 h-3 w-full rounded bg-foam" />
       <div className="mt-2 h-3 w-5/6 rounded bg-foam" />

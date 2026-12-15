@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import { FavoriteButton } from "@/components/spots/favorite-button";
 import { AdBanner } from "@/components/ads/ad-banner";
 import Link from "next/link";
@@ -89,7 +90,7 @@ export default async function SpotDetailPage({ params }: Props) {
 
       {/* 基本情報 */}
       <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Stat label="タイプ" value={`🌊 ${SPOT_TYPE_LABEL[spot.type]}`} />
+        <Stat label="タイプ" value={SPOT_TYPE_LABEL[spot.type]} />
         <Stat label="レベル" value={SPOT_LEVEL_LABEL[spot.level]} />
         <Stat label="ベストシーズン" value={spot.bestSeason} />
         <Stat label="海底" value={BOTTOM_LABEL[bottomOf(spot)]} />
@@ -132,7 +133,8 @@ export default async function SpotDetailPage({ params }: Props) {
         </dl>
         {area ? (
           <p className="mt-3 rounded-xl bg-foam px-3 py-2 text-xs leading-relaxed text-navy/70">
-            💡 {area.tips}
+            <Icon name="lightbulb" size={15} className="mr-1 text-ocean" />
+            {area.tips}
           </p>
         ) : null}
       </section>
@@ -152,7 +154,7 @@ export default async function SpotDetailPage({ params }: Props) {
           <ul className="mt-2 space-y-1.5 text-sm text-navy/75">
             {cautions.map((c) => (
               <li key={c} className="flex gap-2">
-                <span className="text-ocean">⚠︎</span>
+                <Icon name="alert" size={16} className="mt-0.5 text-ocean" />
                 <span>{c}</span>
               </li>
             ))}

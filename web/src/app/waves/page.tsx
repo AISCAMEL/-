@@ -1,3 +1,5 @@
+import { PhotoCard } from "@/components/site-image";
+import { Icon, WeatherIcon } from "@/components/icons";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AiWaveAdvice, AiWaveAdviceSkeleton } from "@/components/spots/ai-wave-advice";
@@ -68,10 +70,13 @@ export default async function WavesPage() {
     <div className="min-h-screen bg-foam">
       <CommunityHeader />
       <main className="mx-auto max-w-3xl px-4 py-8">
-        <h1 className="text-2xl font-semibold text-navy">{SITE.region.beach}の波</h1>
-        <p className="mt-1 text-sm text-navy/60">
-          天気・波・水温（Open-Meteo）と、地元のひと言。「今日入れる？」に答えます。
-        </p>
+        <PhotoCard slot="waves-hero">
+          <p className="text-xs tracking-[0.3em] text-teal">WAVE REPORT</p>
+          <h1 className="mt-2 text-2xl font-semibold">{SITE.region.beach}の波</h1>
+          <p className="mt-1 text-sm text-sand/90">
+            天気・波・水温（Open-Meteo）と、地元のひと言。「今日入れる？」に答えます。
+          </p>
+        </PhotoCard>
 
         {report ? (
           <>
@@ -95,7 +100,7 @@ export default async function WavesPage() {
                 </div>
                 {w ? (
                   <div className="text-right">
-                    <div className="text-2xl">{w.icon}</div>
+                    <WeatherIcon code={report.now.weatherCode} size={36} className="ml-auto" />
                     <div className="text-xs text-sand/80">{w.text}</div>
                   </div>
                 ) : null}
@@ -122,7 +127,7 @@ export default async function WavesPage() {
               </p>
               {report.now.waterTemp != null ? (
                 <p className="mt-2 text-xs text-sand/80">
-                  🩱 ウェット目安：{wetsuitHint(report.now.waterTemp)}
+                  <Icon name="shirt" size={14} className="mr-1" />ウェット目安：{wetsuitHint(report.now.waterTemp)}
                 </p>
               ) : null}
             </section>
@@ -168,7 +173,7 @@ export default async function WavesPage() {
                       <p className="text-xs text-navy/50">
                         {i === 0 ? "今日" : dayLabel(d.date)}
                       </p>
-                      <p className="mt-1 text-2xl">{dw.icon}</p>
+                      <WeatherIcon code={d.weatherCode} size={30} label={dw.text} className="mx-auto mt-1 text-ocean" />
                       <p className="mt-1 text-sm font-semibold text-navy">
                         {waveSizeLabel(d.waveHeightMax)}
                       </p>
@@ -177,12 +182,12 @@ export default async function WavesPage() {
                       ) : null}
                       <div className="mt-2 space-y-0.5 text-[0.7rem] text-navy/50">
                         {d.tempMax != null ? (
-                          <p>🌡 {Math.round(d.tempMin ?? 0)}〜{Math.round(d.tempMax)}℃</p>
+                          <p className="flex items-center justify-center gap-1"><Icon name="thermometer" size={13} />{Math.round(d.tempMin ?? 0)}〜{Math.round(d.tempMax)}℃</p>
                         ) : null}
-                        {d.precipProb != null ? <p>☔️ {d.precipProb}%</p> : null}
-                        {d.windMax != null ? <p>💨 最大{Math.round(d.windMax)}km/h</p> : null}
+                        {d.precipProb != null ? <p className="flex items-center justify-center gap-1"><Icon name="umbrella" size={13} label="降水確率" />{d.precipProb}%</p> : null}
+                        {d.windMax != null ? <p className="flex items-center justify-center gap-1"><Icon name="wind" size={13} />最大{Math.round(d.windMax)}km/h</p> : null}
                         {d.sunrise && d.sunset ? (
-                          <p>🌅 {hhmm(d.sunrise)}／🌇 {hhmm(d.sunset)}</p>
+                          <p className="flex items-center justify-center gap-1"><Icon name="sunrise" size={13} label="日の出" />{hhmm(d.sunrise)}<Icon name="sunset" size={13} label="日の入り" className="ml-1" />{hhmm(d.sunset)}</p>
                         ) : null}
                       </div>
                     </div>

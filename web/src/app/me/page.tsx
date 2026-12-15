@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -59,7 +60,8 @@ export default async function MePage() {
             </span>
             {member?.rules_ack_at ? (
               <span className="rounded-full bg-teal/15 px-3 py-1 text-xs font-medium text-teal">
-                🌊 海のルール 学習済み
+                <Icon name="lifebuoy" size={14} className="mr-1" />
+                海のルール 学習済み
               </span>
             ) : (
               <Link

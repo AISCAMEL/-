@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { getWaveReport, waveSizeLabel, compass, weatherLabel, wetsuitHint, vibe } from "@/lib/waves";
 import { getTideReport } from "@/lib/tide";
@@ -40,11 +41,12 @@ export async function TodayIwasawa() {
             serious ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-800"
           }`}
         >
-          ⚠️ {marine.map((x) => x.name).join("・")}が発表中。
+          <Icon name="alert" size={16} className="mr-1" />
+          {marine.map((x) => x.name).join("・")}が発表中。
           {serious ? "今日は海に入らないでください。" : "初心者の方は入水を控えましょう。"}
         </p>
       ) : warnings ? (
-        <p className="mt-3 text-xs font-medium text-teal">✅ 気象庁の警報・注意報：発表なし</p>
+        <p className="mt-3 flex items-center gap-1 text-xs font-medium text-teal"><Icon name="check-circle" size={15} />気象庁の警報・注意報：発表なし</p>
       ) : null}
 
       {report ? (
@@ -63,7 +65,7 @@ export async function TodayIwasawa() {
             />
             <Tile
               label="水温・天気"
-              value={`${report.now.waterTemp?.toFixed(0) ?? "—"}℃ ${w?.icon ?? ""}`}
+              value={`${report.now.waterTemp?.toFixed(0) ?? "—"}℃ ${w?.text ?? ""}`}
               sub={wetsuitHint(report.now.waterTemp)}
             />
           </div>

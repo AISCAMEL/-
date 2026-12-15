@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import { detailMetadata } from "@/lib/page-meta";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -112,7 +113,7 @@ export default async function LessonPage({ params }: Props) {
 
             {/* マニュアル（テキスト解説） */}
             <section className="mt-6">
-              <h2 className="text-sm font-semibold text-navy/70">📖 マニュアル</h2>
+              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-navy/70"><Icon name="book" size={16} className="text-ocean" />マニュアル</h2>
               <div className="mt-3 whitespace-pre-wrap rounded-2xl border border-navy/10 bg-white p-5 text-sm leading-relaxed text-navy/80">
                 {lesson.body}
               </div>
@@ -132,7 +133,7 @@ export default async function LessonPage({ params }: Props) {
                 <VideoPlayer videoUrl={null} poster={lesson.cover} title={lesson.title} />
               </div>
               <div className="absolute inset-0 flex items-center justify-center">
-                <span className="rounded-full bg-navy/70 px-4 py-2 text-sm text-foam">🔒 プレミアム限定</span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-navy/70 px-4 py-2 text-sm text-foam"><Icon name="lock" size={15} />プレミアム限定</span>
               </div>
             </div>
             <div className="mt-6">

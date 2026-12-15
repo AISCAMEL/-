@@ -1,3 +1,4 @@
+import { Icon, WeatherIcon } from "@/components/icons";
 import Link from "next/link";
 import {
   getWaveReport,
@@ -20,7 +21,8 @@ export async function WaveWidget() {
         href="/waves"
         className="block rounded-2xl border border-navy/10 bg-white p-4 text-sm text-navy/60"
       >
-        🌊 波情報は現在取得できません。
+        <Icon name="wave" size={16} className="mr-1 text-ocean" />
+        波情報は現在取得できません。
         <span className="text-ocean"> 詳しく見る →</span>
       </Link>
     );
@@ -54,8 +56,9 @@ export async function WaveWidget() {
           </p>
         </div>
         <div className="text-right text-xs text-navy/60">
-          <p>
-            {w.icon} {w.text}
+          <p className="flex items-center justify-end gap-1">
+            <WeatherIcon code={now.weatherCode} size={15} className="text-ocean" />
+            {w.text}
           </p>
           <p>風 {compass(now.windDirection)}・{windLabel(now.windSpeed)}</p>
           <p>

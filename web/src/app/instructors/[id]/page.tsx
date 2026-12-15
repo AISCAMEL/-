@@ -1,10 +1,11 @@
+import { Icon, Stars } from "@/components/icons";
 import type { Metadata } from "next";
 import { detailMetadata } from "@/lib/page-meta";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMember } from "@/lib/auth";
-import { RANK_META, stars, priceLabelMonthly, type InstructorRank } from "@/lib/instructors";
+import { RANK_META, priceLabelMonthly, type InstructorRank } from "@/lib/instructors";
 import { Avatar } from "@/components/ui/avatar";
 import { ReviewForm } from "@/components/reviews/review-form";
 import { DEMO, demoInstructors, demoInstructorReviews } from "@/lib/demo";
@@ -121,7 +122,7 @@ export default async function InstructorDetail({ params }: Props) {
               </span>
               <h1 className="mt-1 text-xl font-semibold">{ins.name}</h1>
               <p className="text-xs text-amber-300">
-                {stars(ins.rating_avg)}{" "}
+                <Stars value={ins.rating_avg} size={14} className="align-[-0.15em]" />{" "}
                 <span className="text-sand/80">
                   {ins.rating_avg.toFixed(1)}（{ins.rating_count}件）
                 </span>
@@ -140,8 +141,8 @@ export default async function InstructorDetail({ params }: Props) {
             </div>
           ) : null}
           <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-navy/50">
-            {ins.home_break ? <span>📍 {ins.home_break}</span> : null}
-            {ins.years ? <span>🏄 経験{ins.years}年</span> : null}
+            {ins.home_break ? <span className="inline-flex items-center gap-1"><Icon name="pin" size={14} />{ins.home_break}</span> : null}
+            {ins.years ? <span className="inline-flex items-center gap-1"><Icon name="surfboard" size={14} />経験{ins.years}年</span> : null}
             <span>{priceLabelMonthly(ins.monthly_price)}</span>
           </div>
         </div>
@@ -177,7 +178,7 @@ export default async function InstructorDetail({ params }: Props) {
           ) : (
             reviews.map((r) => (
               <div key={r.id} className="rounded-xl border border-navy/10 bg-white p-4">
-                <p className="text-sm text-amber-400">{stars(r.rating)}</p>
+                <p className="text-amber-400"><Stars value={r.rating} size={15} /></p>
                 {r.body ? (
                   <p className="mt-1 whitespace-pre-wrap text-sm text-navy/80">{r.body}</p>
                 ) : null}

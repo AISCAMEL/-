@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -39,9 +40,7 @@ export function MobileTabBar() {
                     active(l.href) ? "bg-ocean/10 font-semibold text-ocean" : "bg-foam text-navy/80"
                   }`}
                 >
-                  <span className="text-xl" aria-hidden="true">
-                    {l.icon}
-                  </span>
+                  <Icon name={l.icon} size={24} />
                   {l.label}
                 </Link>
               ))}
@@ -66,9 +65,7 @@ export function MobileTabBar() {
                 }`}
                 aria-current={active(l.href) ? "page" : undefined}
               >
-                <span className="text-lg leading-none" aria-hidden="true">
-                  {l.icon}
-                </span>
+                <Icon name={l.icon} size={22} />
                 {l.label}
               </Link>
             </li>
@@ -82,9 +79,7 @@ export function MobileTabBar() {
               }`}
               aria-expanded={menu}
             >
-              <span className="text-lg leading-none" aria-hidden="true">
-                ☰
-              </span>
+              <Icon name={menu ? "close" : "menu"} size={22} />
               メニュー
             </button>
           </li>

@@ -128,7 +128,7 @@ export function BusinessAccessForm() {
                 </option>
                 {PARTNER_CATEGORIES.map((c) => (
                   <option key={c.key} value={c.key}>
-                    {c.emoji} {c.label}
+                    {c.label}
                   </option>
                 ))}
               </select>
