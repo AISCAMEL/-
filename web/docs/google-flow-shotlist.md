@@ -15,13 +15,19 @@
 ## 共通スタイル（各プロンプトの先頭に付ける）
 
 ```
-Photorealistic editorial photograph, high detail, natural colors. Iwasawa Beach in Hirono, Fukushima, Japan: a wide east-facing sandy beach on the Pacific Ocean. Early morning, the sun low over the sea, soft golden side light and long gentle shadows. Color palette of deep navy and teal water, pale warm sand, clear sky fading from soft peach to light blue. Clean, calm but powerful waves with well-formed lines and white foam. Any people are natural Japanese surfers seen small in the frame, from behind or in profile, no face close-ups. Shot on a full-frame camera, 35mm or 70mm lens, crisp focus, subtle film-like tonality, not oversaturated. No text, no letters, no logos, no signage, no watermark.
+Photorealistic editorial photograph, high detail, natural colors. Iwasawa Beach in Hirono, Fukushima, Japan: a long, wide, east-facing sandy beach on the Pacific Ocean, backed by a dense coastal windbreak forest of Japanese black pine (kuromatsu) behind low dunes. Early morning, the sun low over the sea, soft golden side light and long gentle shadows. Color palette of deep navy and teal water, pale warm sand, clear sky fading from soft peach to light blue. Clean, calm but powerful waves with well-formed lines and white foam. All people are Japanese (East Asian) adults with natural black or dark brown hair, plain dark wetsuits without logos, seen small in the frame, from behind or in profile, no face close-ups. Unmistakably Japan — not Hawaii, California, Australia or Europe. Shot on a full-frame camera, 35mm or 70mm lens, crisp focus, subtle film-like tonality, not oversaturated. No text, no letters, no logos, no signage, no watermark.
 ```
+
+## 受け入れ基準（こちらで配置前に確認します）
+
+- 人物は日本人（顔のアップなし）／場所は岩沢海岸らしい長い砂浜・クロマツの防砂林・太平洋
+- ヤシの木・洋風の建物や街並み・英語の看板・外国人風の人物が写っていたら配置しません
+- 文字・ロゴ・ナンバープレート・透かしが読める場合も配置しません
 
 ## 共通ネガティブ（入力欄があれば）
 
 ```
-text, letters, typography, captions, logo, brand name, watermark, signature, signboard, face close-up, portrait, distorted hands, extra limbs, deformed body, cartoon, illustration, 3d render, cgi, plastic look, oversaturated, HDR halo, lens flare overload, smokestack, power plant, factory, crowded beach, trash, lowres, blurry, jpeg artifacts
+text, letters, typography, captions, logo, brand name, watermark, signature, signboard, face close-up, portrait, distorted hands, extra limbs, deformed body, cartoon, illustration, 3d render, cgi, plastic look, oversaturated, HDR halo, lens flare overload, smokestack, power plant, factory, crowded beach, trash, palm trees, tropical vegetation, Western-style architecture, Caucasian people, blond hair, European or American street, English signage, lowres, blurry, jpeg artifacts
 ```
 
 ---
@@ -88,7 +94,7 @@ text, letters, typography, captions, logo, brand name, watermark, signature, sig
 - 保存ファイル名：`courses-hero.jpg`
 - 構図メモ：画面（タブレット）の中身は**ぼかすか、波の映像**に。文字やUIが読める画面はNG。
 ```
-[共通スタイル] Indoor scene in a bright room with a large window overlooking the morning sea. On a wooden table, a tablet showing a blurred video of a surfer on a wave, a neatly folded wetsuit, a bar of surf wax and a cup of coffee. A person's hands rest near the tablet, no face. Calm, studious "learning before you go" mood with soft daylight and navy-teal accents.
+[共通スタイル] Indoor scene in a simple Japanese room — light wooden floor or tatami edge, shoji-style or plain white walls — with a large window looking out over the black-pine windbreak to the morning Pacific at Iwasawa. A young Japanese person, seen from behind or over the shoulder (no face), watches a blurred surf video on a laptop on a low wooden table; a folded plain wetsuit, a bar of surf wax and a cup of green tea or coffee beside it. Calm, studious "learning before you go" mood, soft daylight, navy-teal accents. No readable screen text or UI.
 ```
 
 ### 8. 周辺ガイド（見出しカード）
@@ -98,7 +104,7 @@ text, letters, typography, captions, logo, brand name, watermark, signature, sig
 - 構図メモ：看板・店名は**写さない**（文字が出たら不採用）。
 - ※このショットは浜ではないため、**共通スタイルは付けず**、下の文をそのまま使ってください。
 ```
-Photorealistic editorial photograph, early morning in a quiet Japanese coastal town near the Pacific. A small wooden cafe with a terrace, a car with a surfboard on its roof rack parked nearby, a narrow road leading toward the sea glimpsed between houses and pine trees. Warm low sunlight, deep navy and teal tones in the shadows and sky, pale warm walls. Inviting, local, relaxed. No readable signs, no text, no logos, no watermark.
+Photorealistic editorial photograph, early morning in a quiet rural Japanese coastal town in Hirono, Fukushima. A small Japanese-style wooden cafe / local shop with a noren-free plain entrance and a modest terrace, a compact Japanese kei car or minivan with a surfboard on its roof rack parked nearby, a Japanese person in a plain dark wetsuit carrying a board, seen from behind. A narrow asphalt road leads toward the Pacific, glimpsed through a windbreak of Japanese black pine; utility poles and tiled roofs typical of Tohoku. Warm low sunlight, deep navy and teal tones in the shadows and sky. Inviting, local, relaxed. No readable signs, no text, no logos, no license plates, no watermark.
 ```
 
 ---
