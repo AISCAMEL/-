@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/server.js';
 import { availableSlots, hasConflict, jstWallToDate } from '../src/calendar/slots.js';
+import { isAssessmentTenant } from '../src/calendar/index.js';
 
 // ---- 純粋ロジック ----
 test('availableSlots: 営業時間からbusyを除外し、過去枠も出さない', () => {
@@ -26,6 +27,35 @@ test('availableSlots: 休業日は空', () => {
   const date = '2999-01-05'; // 土曜
   const hours = { sat: [['10:00', '18:00']] as [string, string][] };
   assert.equal(availableSlots(date, hours, { weekly: ['sat'], dates: [] }, [], 45).length, 0);
+});
+
+// ---- ジャンル切り分け（査定テナント判定） ----
+test('isAssessmentTenant: 買取/査定の業種はtrue', () => {
+  assert.equal(isAssessmentTenant('車買取', []), true);
+  assert.equal(isAssessmentTenant('中古車査定', []), true);
+});
+test('isAssessmentTenant: 受付タイプに査定が含まれればtrue', () => {
+  assert.equal(isAssessmentTenant('その他', ['オンライン査定', '持込査定']), true);
+});
+test('isAssessmentTenant: 非査定業種はfalse', () => {
+  assert.equal(isAssessmentTenant('美容室・サロン', ['カット', 'カラー']), false);
+  assert.equal(isAssessmentTenant('整体・接骨院', ['施術予約']), false);
+  assert.equal(isAssessmentTenant(null, null), false);
+  assert.equal(isAssessmentTenant(undefined, undefined), false);
+});
+
+// findSlots: assessment=false のとき type を渡しても種別固定ルール(出張=土日のみ)を適用しない。
+// 平日(未来の火曜)に type='出張査定' でも、通常営業時間(既定 平日10-19)で枠が出ることを確認。
+test('findSlots: 非査定テナントは type の種別固定ルールを無視し通常営業時間で枠を出す', async () => {
+  const { findSlots } = await import('../src/calendar/index.js');
+  const TID = '00000000-0000-0000-0000-000000000001';
+  const weekday = '2999-01-08'; // 火曜(平日)
+  // 査定テナント(assessment=true, 既定)では出張査定は平日NG → 空
+  const asAssessment = await findSlots(TID, weekday, undefined, '出張査定', true);
+  assert.equal(asAssessment.length, 0);
+  // 非査定テナント(assessment=false)では平日でも通常営業時間で枠が出る
+  const asGeneric = await findSlots(TID, weekday, undefined, '出張査定', false);
+  assert.ok(asGeneric.length > 0);
 });
 
 // ---- API（ダブルブッキング防止） ----

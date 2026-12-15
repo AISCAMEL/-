@@ -1,6 +1,7 @@
 import { chatJson, chatTextStream, chatAgentStream, llmEnabled } from './llm.js';
 import { buildSystemPrompt, buildReplyPrompt, buildOutboundSystemPrompt } from './prompts.js';
 import { schedulingTools, makeSchedulingRunner } from './schedulingTools.js';
+import { isAssessmentTenant } from '../calendar/index.js';
 import type { AiTurnResult, ExtractedFields, TenantContext, TranscriptLine } from '../types.js';
 
 const EMPTY_EXTRACTED: ExtractedFields = {
@@ -67,7 +68,8 @@ export class ConversationOrchestrator {
       const tid = this.runtime?.tenantId;
       if (tid) {
         const signals = { endCall: false };
-        const runner = makeSchedulingRunner(tid, this.runtime?.callId ?? null, signals);
+        const assessment = isAssessmentTenant(this.ctx.industry, this.ctx.receptionTypes);
+        const runner = makeSchedulingRunner(tid, this.runtime?.callId ?? null, signals, assessment);
         reply = await chatAgentStream(messages, schedulingTools, runner, onDelta);
         if (signals.endCall) this.endCallRequested = true;
       } else {

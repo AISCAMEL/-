@@ -40,6 +40,14 @@ export function typeBusinessHours(kind: ApptKind): Record<string, [string, strin
   return every([['10:00', '18:00']]); // store/来店
 }
 
+// 「査定（買取）」業種か判定する。査定業種のみ出張/オンライン/持込の種別別条件を適用し、
+// それ以外の業種（美容・歯科・飲食・整体・車検・レッカー等）は通常の営業時間で予約を扱う。
+export function isAssessmentTenant(industry?: string | null, receptionTypes?: string[] | null): boolean {
+  if (/買取|査定/.test(String(industry ?? ''))) return true;
+  if ((receptionTypes ?? []).some((t) => /査定/.test(String(t)))) return true;
+  return false;
+}
+
 function durationOf(settings: any): number {
   const d = Number(settings?.appointment_duration_min);
   return Number.isFinite(d) && d > 0 ? d : DEFAULT_DURATION;
@@ -72,16 +80,18 @@ export async function calendarStatus(tenantId: string) {
 
 /** 指定日(YYYY-MM-DD, JST)の空き枠を返す。内部予約＋Google予定を除外。
  *  type を渡すと、その査定種別の対応日・時間帯（出張=土日10-17 等）で枠を計算する。 */
-export async function findSlots(tenantId: string, dateYmd: string, durationMin?: number, type?: string | null): Promise<Slot[]> {
+export async function findSlots(tenantId: string, dateYmd: string, durationMin?: number, type?: string | null, assessment = true): Promise<Slot[]> {
   const settings = await getSettings(tenantId);
   const duration = durationMin ?? durationOf(settings);
   // その日の JST 00:00〜翌00:00 を UTC で囲って busy を取得
   const dayStart = new Date(`${dateYmd}T00:00:00+09:00`).toISOString();
   const dayEnd = new Date(new Date(`${dateYmd}T00:00:00+09:00`).getTime() + 24 * 3600_000).toISOString();
   const busy = await combinedBusy(tenantId, dayStart, dayEnd);
-  // type 指定時は種類別の対応時間を使う（休業日設定は無視＝出張の土日営業等のため）。
-  const hours = type ? typeBusinessHours(apptKind(type)) : hoursOf(settings);
-  const holiday = type ? undefined : settings?.holiday_settings;
+  // 査定業種のみ、type 指定時に種類別の対応時間（出張=土日10-17 等・休業日無視）を使う。
+  // それ以外の業種は通常の営業時間＋休業日で枠を計算する（買取特有の条件を出さない）。
+  const useTypeHours = Boolean(type) && assessment;
+  const hours = useTypeHours ? typeBusinessHours(apptKind(type)) : hoursOf(settings);
+  const holiday = useTypeHours ? undefined : settings?.holiday_settings;
   return availableSlots(dateYmd, hours, holiday, busy, duration);
 }
 

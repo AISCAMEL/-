@@ -138,8 +138,8 @@ export const schedulingTools: ToolSpec[] = [
 export interface CallSignals { endCall: boolean; }
 
 /** tenant・通話に紐づくツール実行関数を作る。signals にend_call等の要求を書き込む。 */
-export function makeSchedulingRunner(tenantId: string, callId: string | null, signals?: CallSignals): ToolRunner {
-  const run = runnerImpl(tenantId, callId, signals);
+export function makeSchedulingRunner(tenantId: string, callId: string | null, signals?: CallSignals, assessment = true): ToolRunner {
+  const run = runnerImpl(tenantId, callId, signals, assessment);
   return async (name, input) => {
     const out = await run(name, input);
     try {
@@ -152,7 +152,7 @@ export function makeSchedulingRunner(tenantId: string, callId: string | null, si
   };
 }
 
-function runnerImpl(tenantId: string, callId: string | null, signals?: CallSignals): ToolRunner {
+function runnerImpl(tenantId: string, callId: string | null, signals?: CallSignals, assessment = true): ToolRunner {
   return async (name, input) => {
     if (name === 'end_call') {
       if (signals) signals.endCall = true;
@@ -166,7 +166,7 @@ function runnerImpl(tenantId: string, callId: string | null, signals?: CallSigna
       for (let i = 0; i <= within && out.length < max; i++) {
         const ymd = ymdPlusDays(start, i);
         let slots: Slot[];
-        try { slots = await findSlots(tenantId, ymd, undefined, input?.type); }
+        try { slots = await findSlots(tenantId, ymd, undefined, input?.type, assessment); }
         catch { slots = []; }
         // 1日あたり最大2件まで提示（朝/午後が散るように先頭と中間）。
         const picks = slots.length <= 2 ? slots : [slots[0], slots[Math.floor(slots.length / 2)]];
@@ -188,30 +188,36 @@ function runnerImpl(tenantId: string, callId: string | null, signals?: CallSigna
         return { booked: false, reason: 'invalid_datetime', message: '日付か時刻の形式が不正です。' };
       }
       // 種類別の対応日・時間帯のガード（出張=土日10-17 / 来店=毎日10-18 / オンライン=24時間）。
-      const apptType = String(input?.type ?? '出張査定');
-      const kind = apptKind(apptType);
-      const WDKEY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-      const dow = new Date(`${date}T12:00:00+09:00`).getUTCDay();
-      const ranges = typeBusinessHours(kind)[WDKEY[dow]] ?? [];
-      const [hh, mm] = time.split(':');
-      const t2 = `${hh.padStart(2, '0')}:${mm}`;
-      if (ranges.length === 0) {
-        const msg = kind === 'visit'
-          ? '出張査定は土日のみです。平日はオンライン査定か来店をご案内し、出張は土日の空き枠を提案してください。'
-          : 'その曜日は対応しておりません。別の日をご提案ください。';
-        return { booked: false, reason: 'day_not_allowed', message: msg };
-      }
-      if (!ranges.some(([o, c]) => t2 >= o && t2 < c)) {
-        const label = kind === 'visit' ? '土日10時〜17時' : kind === 'store' ? '10時〜18時' : '';
-        return { booked: false, reason: 'time_not_allowed', message: `その時間は対応時間外です（${label}）。対応時間内の空き枠をご提案ください。` };
+      // 査定系テナント（買取/査定）のみ適用。それ以外のジャンルは種別固定ルールを課さず、
+      // 営業時間の判定は findSlots（店舗の営業時間）側に委ねる。
+      if (assessment) {
+        const apptType = String(input?.type ?? '出張査定');
+        const kind = apptKind(apptType);
+        const WDKEY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+        const dow = new Date(`${date}T12:00:00+09:00`).getUTCDay();
+        const ranges = typeBusinessHours(kind)[WDKEY[dow]] ?? [];
+        const [hh, mm] = time.split(':');
+        const t2 = `${hh.padStart(2, '0')}:${mm}`;
+        if (ranges.length === 0) {
+          const msg = kind === 'visit'
+            ? '出張査定は土日のみです。平日はオンライン査定か来店をご案内し、出張は土日の空き枠を提案してください。'
+            : 'その曜日は対応しておりません。別の日をご提案ください。';
+          return { booked: false, reason: 'day_not_allowed', message: msg };
+        }
+        if (!ranges.some(([o, c]) => t2 >= o && t2 < c)) {
+          const label = kind === 'visit' ? '土日10時〜17時' : kind === 'store' ? '10時〜18時' : '';
+          return { booked: false, reason: 'time_not_allowed', message: `その時間は対応時間外です（${label}）。対応時間内の空き枠をご提案ください。` };
+        }
       }
       let durationMin = 45;
       try { durationMin = (await calendarStatus(tenantId)).appointment_duration_min || 45; } catch { /* default */ }
       const startD = jstWallToDate(date, time);
       const endD = new Date(startD.getTime() + durationMin * 60_000);
+      const defaultType = assessment ? '出張査定' : '予約';
+      const apptTypeLabel = String(input?.type ?? defaultType);
       const r = await book(tenantId, {
-        type: String(input?.type ?? '出張査定'),
-        title: `${input?.type ?? '出張査定'}：${input?.customer_name ?? ''}`.trim(),
+        type: apptTypeLabel,
+        title: `${apptTypeLabel}：${input?.customer_name ?? ''}`.trim(),
         customer_name: input?.customer_name ?? null,
         phone_number: input?.phone ?? null,
         note: input?.note ?? null,
