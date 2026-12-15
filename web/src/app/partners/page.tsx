@@ -9,7 +9,7 @@ import {
   PARTNER_CATEGORY_GRADIENT,
   isPartnerCategory,
 } from "@/lib/partners";
-import { demoPartners, type DemoPartner } from "@/lib/demo";
+import { DEMO, demoPartners, type DemoPartner } from "@/lib/demo";
 import { SITE } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -24,10 +24,10 @@ export default async function PartnersPage({ searchParams }: Props) {
   const { category } = await searchParams;
   const active = category && isPartnerCategory(category) ? category : null;
 
-  // デモ：提携事業者はサンプルデータ。将来は partners テーブルに載せ替え。
-  const partners: DemoPartner[] = active
-    ? demoPartners.filter((p) => p.category === active)
-    : demoPartners;
+  // 提携事業者のサンプルはデモモードのときだけ表示する（本番に架空の店舗を出さない）。
+  // 本番の掲載店は、掲載申込（/partners/business）を受けて運営が追加する。将来は partners テーブル。
+  const source: DemoPartner[] = DEMO ? demoPartners : [];
+  const partners = active ? source.filter((p) => p.category === active) : source;
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
@@ -80,11 +80,29 @@ export default async function PartnersPage({ searchParams }: Props) {
       </nav>
 
       {/* 一覧 */}
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        {partners.map((p) => (
-          <PartnerCard key={p.id} partner={p} />
-        ))}
-      </div>
+      {partners.length > 0 ? (
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          {partners.map((p) => (
+            <PartnerCard key={p.id} partner={p} />
+          ))}
+        </div>
+      ) : (
+        <div className="mt-6 rounded-2xl border-2 border-dashed border-teal/40 bg-white p-8 text-center">
+          <p className="text-2xl" aria-hidden>
+            🏨🍽🚗
+          </p>
+          <p className="mt-2 font-semibold text-navy">掲載店を募集中です</p>
+          <p className="mt-1 text-sm text-navy/60">
+            {SITE.region.beach}周辺のレンタカー・宿・飲食店の方は、無料で掲載できます。
+          </p>
+          <Link
+            href="/partners/business"
+            className="mt-4 inline-block rounded-full bg-ocean px-5 py-2 text-sm font-medium text-foam hover:bg-navy"
+          >
+            無料で掲載を申し込む
+          </Link>
+        </div>
+      )}
 
       <p className="mt-8 text-center text-xs text-navy/40">
         情報は予告なく変更される場合があります。ご利用の際は各事業者に直接ご確認ください。
