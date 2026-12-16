@@ -1,4 +1,4 @@
-// 業種別テンプレート。選ぶだけで 挨拶文・FAQ・架電シナリオ を一括投入できる。
+// 業種別テンプレート。選ぶだけで 挨拶文・営業時間・受付タイプ・方針・FAQ・架電シナリオ を一括投入できる。
 export interface IndustryTemplate {
   key: string;
   label: string;
@@ -6,6 +6,19 @@ export interface IndustryTemplate {
   industry: string;
   greeting: string;
   ai_tone: string;
+  // --- 以下は適用時に tenant_settings へ反映される業種別の初期値（任意） ---
+  // business_hours: 曜日→[開始,終了] の配列（1日に複数レンジ可）。findSlots の予約枠計算に使う。
+  business_hours?: Record<string, [string, string][]>;
+  // holiday_settings: 定休（weekly=曜日キー sun..sat）・個別休業日(dates=YYYY-MM-DD)。
+  holiday_settings?: { weekly: string[]; dates: string[] };
+  // reception_types: 予約・受付の対応タイプ（カンマ区切り文字列）。
+  //   ※「査定」を含めると isAssessmentTenant=true になり車買取専用ルールが適用される。
+  //     買取専門(car_buyout)以外は「査定」トークンを入れないこと。
+  reception_types?: string;
+  // ai_instructions: この業種での応対方針（AIへの追加指示）。
+  ai_instructions?: string;
+  // appointment_duration_min: 1予約あたりの標準所要（分）。
+  appointment_duration_min?: number;
   faqs: { question: string; answer: string; category: string }[];
   campaigns: { name: string; purpose: string; opening: string; goal_prompt: string }[];
 }
@@ -18,6 +31,11 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     industry: '自動車販売',
     greeting: 'お電話ありがとうございます。AI受付です。在庫のお問い合わせ・試乗・お見積もりなど、ご用件をお話しください。',
     ai_tone: 'polite',
+    business_hours: { mon: [['10:00', '19:00']], tue: [['10:00', '19:00']], thu: [['10:00', '19:00']], fri: [['10:00', '19:00']], sat: [['10:00', '19:00']], sun: [['10:00', '19:00']] },
+    holiday_settings: { weekly: ['wed'], dates: [] },
+    reception_types: '来店予約,試乗予約,見積り相談,下取り相談',
+    ai_instructions: '在庫状況・車両価格・ローン審査結果は電話で確約しない（概要を伺い担当者より折り返し）。試乗・来店のご予約は book_appointment でカレンダーに登録する。下取りは概算のみで、正確な金額は現車確認のうえ担当者よりご案内する旨を伝える。',
+    appointment_duration_min: 60,
     faqs: [
       { question: '営業時間・定休日を教えてください', answer: '営業時間は10時から19時、定休日は水曜日です。ご来店予約も承っております。', category: '営業案内' },
       { question: '在庫・車両について聞きたい', answer: 'ご希望の車種・年式・予算・ボディカラーなどをお伺いし、担当者より在庫状況と詳細をご案内します。', category: '在庫' },
@@ -38,6 +56,11 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     industry: '自動車整備・車検',
     greeting: 'お電話ありがとうございます。AI受付です。車検・点検・整備のご予約やお見積もりを承ります。ご用件をお話しください。',
     ai_tone: 'polite',
+    business_hours: { mon: [['08:30', '18:00']], tue: [['08:30', '18:00']], wed: [['08:30', '18:00']], thu: [['08:30', '18:00']], fri: [['08:30', '18:00']], sat: [['08:30', '17:00']] },
+    holiday_settings: { weekly: ['sun'], dates: [] },
+    reception_types: '車検予約,点検・整備予約,オイル交換,見積り相談',
+    ai_instructions: '車検・整備費用は現車確認後のご案内とし、電話では概算にとどめ確約しない。代車は台数に限りがある旨を添える。ご予約は book_appointment でカレンダーに登録する。引き取り・納車はエリアによる旨を伝える。',
+    appointment_duration_min: 60,
     faqs: [
       { question: '営業時間・定休日を教えてください', answer: '営業時間は平日8時30分から18時、土曜は17時までです。日曜・祝日はお休みです。', category: '営業案内' },
       { question: '車検の予約・費用を知りたい', answer: '車検のご予約を承ります。車種・年式・車検満了日をお伺いし、担当者より日程と概算費用をご案内します。', category: '車検' },
@@ -58,6 +81,11 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     industry: '板金塗装',
     greeting: 'お電話ありがとうございます。AI受付です。キズ・へこみ・事故修理のお見積もりやご相談を承ります。ご用件をお話しください。',
     ai_tone: 'polite',
+    business_hours: { mon: [['08:30', '18:00']], tue: [['08:30', '18:00']], wed: [['08:30', '18:00']], thu: [['08:30', '18:00']], fri: [['08:30', '18:00']], sat: [['08:30', '18:00']] },
+    holiday_settings: { weekly: ['sun'], dates: [] },
+    reception_types: '見積り相談,入庫予約,事故・レッカー相談',
+    ai_instructions: '修理見積りは損傷箇所・程度・車種を伺い、写真または現車確認での概算にとどめ、電話で金額・納期を確約しない。保険対応は保険会社・事故状況を伺い担当者が手続きを案内する。事故で動かない・レッカーが必要なご相談は、場所と状況を伺い至急担当者へつなぐ。入庫のご予約は book_appointment でカレンダーに登録する。',
+    appointment_duration_min: 45,
     faqs: [
       { question: '営業時間・定休日を教えてください', answer: '営業時間は8時30分から18時、日曜・祝日はお休みです。事故のご相談はお電話ください。', category: '営業案内' },
       { question: 'キズ・へこみの修理見積もりをお願いしたい', answer: 'お見積もりを承ります。損傷箇所・程度・車種を伺い、担当者よりご案内します。お写真での概算見積もりも可能です。', category: '見積り' },
@@ -77,6 +105,11 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     industry: '車買取',
     greeting: 'お電話ありがとうございます。車買取専門店、AI受付です。買取査定のご依頼を承ります。お車の車種・年式と、だいたいの地域を教えてください。',
     ai_tone: 'polite',
+    business_hours: { mon: [['10:00', '19:00']], tue: [['10:00', '19:00']], wed: [['10:00', '19:00']], thu: [['10:00', '19:00']], fri: [['10:00', '19:00']], sat: [['10:00', '17:00']] },
+    holiday_settings: { weekly: ['sun'], dates: [] },
+    reception_types: '画像査定,オンライン査定,出張査定,持込査定',
+    ai_instructions: '査定は基本「画像査定」で進める：お客様の携帯番号を確認し、査定フォームのURLをSMSでお送りする旨を伝える。ビデオ査定希望者にはオンライン査定を案内。査定額はお電話で確約しない。',
+    appointment_duration_min: 45,
     faqs: [
       { question: '営業時間・対応エリアを教えてください', answer: '受付は平日10時から19時、土曜10時から17時です。出張査定はエリアが限られるため、遠方のお客様には写真・ビデオでのオンライン査定を承っております。', category: '営業案内' },
       { question: '買取査定をお願いしたい', answer: '無料査定を承ります。車種・年式・走行距離・おおよその状態と、お住まいの地域をお伺いします。近隣は出張または持ち込み、遠方はオンライン査定でご案内します。', category: '買取査定' },
@@ -106,6 +139,11 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     industry: '中古車販売',
     greeting: 'お電話ありがとうございます。AI受付です。ご用件をお話しください。',
     ai_tone: 'polite',
+    business_hours: { mon: [['10:00', '19:00']], tue: [['10:00', '19:00']], thu: [['10:00', '19:00']], fri: [['10:00', '19:00']], sat: [['10:00', '19:00']], sun: [['10:00', '19:00']] },
+    holiday_settings: { weekly: ['wed'], dates: [] },
+    reception_types: '来店予約,試乗予約,車検予約,買取・下取り相談',
+    ai_instructions: '在庫状況・車両価格・ローン審査結果は電話で確約しない（概要を伺い担当者より折り返し）。買取・下取りは概算のみで、正確な金額は現車確認のうえ担当者よりご案内する旨を伝える。来店・試乗・車検のご予約は book_appointment でカレンダーに登録する。',
+    appointment_duration_min: 60,
     faqs: [
       { question: '営業時間を教えてください', answer: '営業時間は10時から19時までです。定休日は水曜日です。', category: '営業案内' },
       { question: '車検の予約はできますか', answer: '車検のご予約を承ります。ご希望の日時とお車の車種を伺い、担当者よりご案内します。', category: '車検' },
@@ -127,6 +165,11 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     industry: '美容室',
     greeting: 'お電話ありがとうございます。AI受付です。ご予約やお問い合わせを承ります。',
     ai_tone: 'friendly',
+    business_hours: { mon: [['10:00', '18:00']], tue: [['10:00', '18:00']], wed: [['10:00', '18:00']], thu: [['10:00', '18:00']], fri: [['10:00', '18:00']], sat: [['10:00', '18:00']], sun: [['10:00', '18:00']] },
+    holiday_settings: { weekly: [], dates: [] },
+    reception_types: 'カット,カラー・パーマ,トリートメント・ヘッドスパ,指名予約',
+    ai_instructions: '料金はメニューにより異なり電話で確約しない（カットは4,400円からの目安のみ案内）。スタッフのご指名を承る。ご予約・変更・キャンセルは book_appointment / 予約検索でカレンダー管理する。キャンセルはなるべく早めのお電話をお願いする旨を添える。',
+    appointment_duration_min: 60,
     faqs: [
       { question: '営業時間を教えてください', answer: '営業時間は10時から18時までです。土日祝もご利用いただけます。', category: '営業案内' },
       { question: 'カットの料金はいくらですか', answer: 'カットは4,400円からです。メニューにより異なりますので、詳細は担当者よりご案内します。', category: '料金' },
@@ -147,6 +190,11 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     industry: '飲食店',
     greeting: 'お電話ありがとうございます。AI受付です。ご予約やお問い合わせを承ります。',
     ai_tone: 'polite',
+    business_hours: { tue: [['11:00', '14:00'], ['17:00', '22:00']], wed: [['11:00', '14:00'], ['17:00', '22:00']], thu: [['11:00', '14:00'], ['17:00', '22:00']], fri: [['11:00', '14:00'], ['17:00', '22:00']], sat: [['11:00', '14:00'], ['17:00', '22:00']], sun: [['11:00', '14:00'], ['17:00', '22:00']] },
+    holiday_settings: { weekly: ['mon'], dates: [] },
+    reception_types: '席の予約,個室・コース,テイクアウト,貸切・宴会',
+    ai_instructions: 'ご予約は日時・人数を必ず伺う。個室・コース・貸切のご希望や、アレルギー等の詳細は担当者が確認する旨を添える。ご予約は book_appointment でカレンダーに登録する。ランチ(11-14時)・ディナー(17-22時)の時間帯に注意して案内する。',
+    appointment_duration_min: 120,
     faqs: [
       { question: '営業時間を教えてください', answer: 'ランチ11時から14時、ディナー17時から22時です。定休日は月曜日です。', category: '営業案内' },
       { question: '席の予約はできますか', answer: 'ご予約を承ります。ご希望の日時・人数を伺います。', category: '予約' },
@@ -167,6 +215,11 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     industry: 'クリニック',
     greeting: 'お電話ありがとうございます。AI受付です。ご予約やお問い合わせを承ります。症状の緊急時は救急へご連絡ください。',
     ai_tone: 'polite',
+    business_hours: { mon: [['09:00', '18:00']], tue: [['09:00', '18:00']], wed: [['09:00', '18:00']], thu: [['09:00', '18:00']], fri: [['09:00', '18:00']], sat: [['09:00', '13:00']] },
+    holiday_settings: { weekly: ['sun'], dates: [] },
+    reception_types: '診療予約,初診予約,予約変更・キャンセル',
+    ai_instructions: '診断・治療のご判断は電話でしない。症状のご相談はご予約のうえ医師の診察を案内し、緊急の場合は救急へのご連絡を案内する。初診は保険証持参をご案内。ご予約・変更・キャンセルは book_appointment / 予約検索でカレンダー管理する。',
+    appointment_duration_min: 30,
     faqs: [
       { question: '診療時間を教えてください', answer: '診療時間は平日9時から18時、土曜は9時から13時です。日曜・祝日は休診です。', category: '診療案内' },
       { question: '予約はできますか', answer: 'ご予約を承ります。ご希望の日時とお名前、診察券番号があればお伺いします。', category: '予約' },
@@ -187,6 +240,11 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     industry: '整体・接骨院',
     greeting: 'お電話ありがとうございます。AI受付です。ご予約やお問い合わせを承ります。',
     ai_tone: 'friendly',
+    business_hours: { mon: [['09:00', '20:00']], tue: [['09:00', '20:00']], wed: [['09:00', '20:00']], thu: [['09:00', '20:00']], fri: [['09:00', '20:00']], sat: [['09:00', '17:00']] },
+    holiday_settings: { weekly: ['sun'], dates: [] },
+    reception_types: '施術予約,初回カウンセリング,再来院',
+    ai_instructions: '診断・医療的な判断はしない。症状の相談は「来院時に施術者（柔道整復師）がご案内します」と伝える。健康保険の適用可否は断定せず「負傷の原因によっては適用される場合があり、詳しくは来院時にご説明します」と一次案内にとどめる。料金はコース・症状で異なるため電話で確約せず、初回はカウンセリング込み5,500円からと目安だけ伝える。予約は必ず book_appointment でカレンダーに登録する。',
+    appointment_duration_min: 45,
     faqs: [
       { question: '営業時間を教えてください', answer: '受付時間は平日9時から20時、土曜は9時から17時です。日曜・祝日はお休みです。', category: '営業案内' },
       { question: '予約は必要ですか', answer: 'ご予約をおすすめしております。ご希望の日時とお名前をお伺いします。当日のご予約も承ります。', category: '予約' },
@@ -207,6 +265,11 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     industry: '不動産',
     greeting: 'お電話ありがとうございます。AI受付です。物件のお問い合わせやご来店予約を承ります。',
     ai_tone: 'polite',
+    business_hours: { mon: [['10:00', '19:00']], tue: [['10:00', '19:00']], thu: [['10:00', '19:00']], fri: [['10:00', '19:00']], sat: [['10:00', '19:00']], sun: [['10:00', '19:00']] },
+    holiday_settings: { weekly: ['wed'], dates: [] },
+    reception_types: '内見予約,来店予約,売却相談,ローン相談',
+    ai_instructions: '物件の詳細・初期費用・住宅ローンの審査結果は電話で確約しない（条件を伺い担当者よりご案内）。売却のご相談は所在地・種別・広さを伺い、査定額は概算にとどめ担当者が案内する。内見・来店のご予約は book_appointment でカレンダーに登録する。',
+    appointment_duration_min: 60,
     faqs: [
       { question: '営業時間を教えてください', answer: '営業時間は10時から19時までです。定休日は水曜日です。', category: '営業案内' },
       { question: '内見の予約はできますか', answer: '内見のご予約を承ります。ご希望の物件・日時をお伺いし、担当者よりご案内します。', category: '内見' },
@@ -228,6 +291,11 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     industry: '士業事務所',
     greeting: 'お電話ありがとうございます。AI受付です。ご相談のご予約やお問い合わせを承ります。',
     ai_tone: 'polite',
+    business_hours: { mon: [['09:00', '18:00']], tue: [['09:00', '18:00']], wed: [['09:00', '18:00']], thu: [['09:00', '18:00']], fri: [['09:00', '18:00']] },
+    holiday_settings: { weekly: ['sat', 'sun'], dates: [] },
+    reception_types: '相談予約,初回相談,オンライン相談',
+    ai_instructions: '具体的な法務・税務のご判断やご回答は電話でしない。ご相談のご予約を承り、担当の専門家が対応する旨を案内する。初回相談は無料（内容により異なる場合あり）、料金はご依頼内容により異なり見積りは担当者が案内する。ご予約は book_appointment でカレンダーに登録する。',
+    appointment_duration_min: 60,
     faqs: [
       { question: '営業時間を教えてください', answer: '受付時間は平日9時から18時です。土日祝はお休みです。', category: '事務所案内' },
       { question: '相談の予約はできますか', answer: 'ご相談のご予約を承ります。ご相談内容の概要・ご希望日時・ご連絡先をお伺いし、担当者よりご案内します。', category: '相談予約' },

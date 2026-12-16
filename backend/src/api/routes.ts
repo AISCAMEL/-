@@ -839,7 +839,15 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     const opts = (req.body ?? {}) as { faqs?: boolean; campaigns?: boolean; settings?: boolean; replace?: boolean };
 
     if (opts.settings !== false) {
-      await q.updateSettings(p.tenantId, { greeting_message: tpl.greeting, ai_tone: tpl.ai_tone });
+      // 業種別の初期設定（挨拶・トーンに加え、営業時間・受付タイプ・方針・所要時間）を反映。
+      // テンプレートに値があるものだけ patch に含める（既存値を空で上書きしない）。
+      const patch: Record<string, unknown> = { greeting_message: tpl.greeting, ai_tone: tpl.ai_tone };
+      if (tpl.business_hours) patch.business_hours = tpl.business_hours;
+      if (tpl.holiday_settings) patch.holiday_settings = tpl.holiday_settings;
+      if (tpl.reception_types) patch.reception_types = tpl.reception_types;
+      if (tpl.ai_instructions) patch.ai_instructions = tpl.ai_instructions;
+      if (typeof tpl.appointment_duration_min === 'number') patch.appointment_duration_min = tpl.appointment_duration_min;
+      await q.updateSettings(p.tenantId, patch);
       await q.updateTenant(p.tenantId, { industry: tpl.industry });
     }
     // replace=true なら業種を「切り替える」＝既存のFAQ・下書きシナリオを消してから入れる
