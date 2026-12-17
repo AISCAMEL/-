@@ -8,10 +8,12 @@
 #   - 失敗したら Issue「[監視] バックエンド応答なし」を自動で立てる（GitHub の通知メールが届く）。
 #     復旧したらその Issue にコメントして自動で閉じる。
 #
-# 設定（コードに URL を書かない）:
-#   Settings → Secrets and variables → Actions → Variables → New repository variable
-#     名前: BACKEND_BASE_URL   値: https://<Renderのバックエンドホスト>（末尾の / なし）
-#   未設定ならこのワークフローは何もせず成功終了する。
+# 監視先 URL:
+#   既定値は本番バックエンド https://aioperator-backend-eks8.onrender.com
+#   （このURLは既にリポジトリ内の資料で公開済みのため、ここに書いても新たな露出はない）。
+#   変えたいときだけ Settings → Secrets and variables → Actions → Variables に
+#     名前: BACKEND_BASE_URL   値: https://<バックエンドのホスト>（末尾の / なし）
+#   を登録すると、そちらが優先される。
 #
 # 重要な制約:
 #   - schedule（定期実行）は「既定ブランチ」に置いたワークフローしか動かない。
@@ -41,18 +43,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     env:
-      BASE: ${{ vars.BACKEND_BASE_URL }}
+      # Repository variable があれば優先、無ければ本番URLを既定値として使う。
+      BASE: ${{ vars.BACKEND_BASE_URL || 'https://aioperator-backend-eks8.onrender.com' }}
       ISSUE_TITLE: '[監視] バックエンド応答なし／受付不可'
       ISSUE_LABEL: uptime-alert
     steps:
       - name: Check config
         id: cfg
         run: |
-          if [ -z "$BASE" ]; then
-            echo "::notice::BACKEND_BASE_URL（Repository variable）が未設定のため何もしません。"
+          # 末尾の / を除去（"https://host/" と登録されても "//health" にならないように）
+          TARGET="${BASE%/}"
+          echo "TARGET=$TARGET" >> "$GITHUB_ENV"
+          if [ -z "$TARGET" ]; then
+            echo "::notice::監視先URLが空のため何もしません。"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::add-mask::$BASE"
+            echo "監視先: $TARGET"
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -62,7 +68,7 @@ jobs:
         run: |
           code=000
           for i in 1 2 3 4 5 6; do
-            code=$(curl -s -o health.json -w '%{http_code}' --max-time 30 "$BASE/health" || echo 000)
+            code=$(curl -s -o health.json -w '%{http_code}' --max-time 30 "$TARGET/health" || echo 000)
             echo "attempt $i: /health -> $code"
             [ "$code" = "200" ] && break
             sleep 15
@@ -77,7 +83,7 @@ jobs:
         id: ready
         if: steps.cfg.outputs.skip == 'false' && steps.health.outputs.code == '200'
         run: |
-          code=$(curl -s -o ready.json -w '%{http_code}' --max-time 30 "$BASE/ready" || echo 000)
+          code=$(curl -s -o ready.json -w '%{http_code}' --max-time 30 "$TARGET/ready" || echo 000)
           echo "/ready -> $code"
           if [ "$code" = "404" ]; then
             # /ready が未デプロイ（旧バージョン）の場合は /health の結果だけで判定する
