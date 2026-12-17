@@ -11,7 +11,7 @@
 **050-1721-5674 への発信テストは、毎回お金がかかります**（Twilioの通話料 ＋ 音声TTS/STT ＋ Claudeの従量課金）。やみくもに何度もかけないこと。
 
 - **確認は「電話を使わない無料の方法」を最優先**：
-  1. `/health` と 診断URL `/api/debug/scheduling?key=diag2026` を**ブラウザで開くだけ**（無料）。
+  1. `/health`・`/ready` と 診断URL `/api/debug/scheduling?key=<DIAG_KEY>` を**ブラウザで開くだけ**（無料）。
   2. 会話の通し確認は、**サーバーのWSを直接叩くスクリプト（§2-3／電話不要・通話料ゼロ）**で行う。
 - **実電話は「最終確認」だけ**。回数は **1〜2回**、各 **30秒程度** に留める。連続で何十回もかけない。
 - **原因の切り分けも実電話は1回で十分**。1回かけたら診断URLの `ws_events` を読む（§3）。同じ確認のために何度もかけ直さない。
@@ -66,8 +66,9 @@ https://aioperator-backend-eks8.onrender.com/health
 ### 2-2. 総合診断（これが主役）
 ブラウザで開く：
 ```
-https://aioperator-backend-eks8.onrender.com/api/debug/scheduling?key=diag2026
+https://aioperator-backend-eks8.onrender.com/api/debug/scheduling?key=<DIAG_KEY>
 ```
+※ 2026-12-17 以降の版では、旧固定キーは廃止。Render の環境変数 `DIAG_KEY`（16文字以上のランダム値）を設定し、その値を使う（未設定なら404）。
 返ってくるJSONの見どころ：
 - `agent.ok=true` かつ `agent.tool_called="find_available_slots"` → **Claude＋日程調整ツールが動作**（サーバー側は正常）。
 - `media` → 現在のTTS/STT設定。
