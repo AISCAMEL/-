@@ -4,10 +4,12 @@ import websocket from '@fastify/websocket';
 import cors from '@fastify/cors';
 import { pathToFileURL } from 'node:url';
 import { config } from './config.js';
-import { dbEnabled, ensureSchema } from './db/index.js';
+import { timingSafeEqual } from 'node:crypto';
+import { dbEnabled, ensureSchema, closeDb } from './db/index.js';
 import { llmEnabled, llmProvider } from './ai/llm.js';
 import { registerTwilioRoutes } from './twilio/routes.js';
-import { registerConversationWs } from './ws/conversation.js';
+import { registerConversationWs, activeCallCount } from './ws/conversation.js';
+import { registerHealthRoutes, setDraining } from './health.js';
 import { registerApiRoutes } from './api/routes.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerLeadRoutes } from './leads/routes.js';
@@ -39,17 +41,30 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(formbody);
   await app.register(websocket);
 
-  app.get('/health', async () => ({
-    ok: true,
-    db: dbEnabled ? 'connected' : 'disabled (demo mode)',
-    llm: llmEnabled ? 'enabled' : 'disabled (fallback mode)',
-    llm_provider: llmProvider,
-  }));
+  // エラーのログ整備：5xx は必ずスタックごと記録（レスポンス内容は Fastify 既定のまま変えない）。
+  // リクエスト本文は個人情報（電話番号・氏名）を含み得るので記録しない。
+  app.addHook('onError', async (req, reply, err) => {
+    const status = (err as { statusCode?: number }).statusCode ?? reply.statusCode ?? 500;
+    if (status >= 500) {
+      req.log.error({ err, method: req.method, url: req.url.split('?')[0], status }, 'request failed');
+    } else {
+      req.log.warn({ code: (err as { code?: string }).code, msg: err.message, url: req.url.split('?')[0], status }, 'request rejected');
+    }
+  });
 
-  // Claude＋日程調整の疎通確認（安全版・?key=diag2026）。
-  // 秘密情報は一切返さない：成功可否・ツール呼び出し有無・返答文のみ。
-  app.get('/api/debug/scheduling', async (req) => {
-    if ((req.query as any)?.key !== 'diag2026') return { ok: false, error: 'forbidden' };
+  // /health（生存確認・軽量）と /ready（DB疎通＋必須設定の有無）。src/health.ts
+  await registerHealthRoutes(app);
+
+  // Claude＋日程調整の疎通確認（?key=<DIAG_KEY>）。
+  // 注意：このエンドポイントは直近通話の文字起こし・発信者番号を返し、毎回 LLM（従量課金）を呼ぶ。
+  // 以前はキーがソースに直書き（公開リポジトリ）だったため、環境変数 DIAG_KEY を必須にした。
+  // DIAG_KEY 未設定なら常に無効（404）。
+  app.get('/api/debug/scheduling', async (req, reply) => {
+    const expected = process.env.DIAG_KEY ?? '';
+    const given = String((req.query as any)?.key ?? '');
+    const okKey = expected.length >= 16 && given.length === expected.length
+      && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+    if (!okKey) return reply.code(404).send({ ok: false, error: 'not_found' });
     // 返す文字列から秘密っぽい値を除去（保険）。
     const scrub = (s: string) => s.replace(/sk-ant-[A-Za-z0-9_-]+/g, '***').slice(0, 200);
     const { chatAgentStream } = await import('./ai/llm.js');
@@ -187,6 +202,8 @@ async function main() {
     app.log.info('[weekly-digest] enabled');
   }
 
+  installProcessHandlers(app);
+
   try {
     await app.listen({ port: config.port, host: '0.0.0.0' });
     app.log.info(
@@ -197,6 +214,47 @@ async function main() {
     app.log.error(err);
     process.exit(1);
   }
+}
+
+// ---- グレースフルシャットダウン／プロセス異常のログ ----
+// Render は再デプロイ・再起動・free のスリープ時に SIGTERM を送り、猶予後に強制終了する。
+// 1) /health・/ready を 503（draining）にして新規着信を新インスタンスへ回す
+// 2) 通話中（WS接続中）があれば最大 SHUTDOWN_GRACE_MS 待つ（既定25秒）
+// 3) サーバーとDBプールを閉じて終了
+function installProcessHandlers(app: FastifyInstance): void {
+  let shuttingDown = false;
+  const graceMs = Number(process.env.SHUTDOWN_GRACE_MS ?? 25_000);
+
+  const shutdown = async (signal: string) => {
+    if (shuttingDown) {
+      app.log.warn(`[shutdown] ${signal} again -> force exit`);
+      process.exit(1);
+    }
+    shuttingDown = true;
+    setDraining(true);
+    app.log.info(`[shutdown] ${signal} received; active calls=${activeCallCount()}`);
+    const deadline = Date.now() + graceMs;
+    while (activeCallCount() > 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    if (activeCallCount() > 0) app.log.warn(`[shutdown] grace expired with ${activeCallCount()} active calls`);
+    try { await app.close(); } catch (err) { app.log.error({ err }, '[shutdown] app.close failed'); }
+    await closeDb();
+    app.log.info('[shutdown] done');
+    process.exit(0);
+  };
+  process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
+  process.on('SIGINT', () => { void shutdown('SIGINT'); });
+
+  // 拾われなかった Promise の失敗で通話中のプロセスごと落とさない（ログに残して継続）。
+  process.on('unhandledRejection', (reason) => {
+    app.log.error({ err: reason }, '[process] unhandledRejection (continuing)');
+  });
+  // 同期例外は状態が壊れている可能性があるため、ログを残して終了（Render が自動再起動する）。
+  process.on('uncaughtException', (err) => {
+    app.log.fatal({ err }, '[process] uncaughtException -> exit');
+    setTimeout(() => process.exit(1), 200).unref();
+  });
 }
 
 // 直接実行時のみ起動（テストで import した場合は起動しない）。

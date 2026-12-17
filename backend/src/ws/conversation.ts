@@ -32,8 +32,13 @@ function demoContext(): TenantContext {
   };
 }
 
+// 通話中（WS接続中）の数。グレースフルシャットダウンで「通話が終わるまで待つ」ために使う。
+let activeCalls = 0;
+export function activeCallCount(): number { return activeCalls; }
+
 export async function registerConversationWs(app: FastifyInstance): Promise<void> {
   app.get('/ws/conversation', { websocket: true }, (socket: WebSocket) => {
+    activeCalls++;
     // 1接続 = 1通話。setup を受けて状態を確定する。
     let callSid = '';
     let sequence = 0;
@@ -43,7 +48,16 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
     logWs('ws OPEN (ConversationRelay connected)');
     socket.on('error', (e: Error) => logWs('ws ERROR: ' + String(e?.message ?? e).slice(0, 120)));
 
-    socket.on('message', async (data: Buffer) => {
+    socket.on('message', (data: Buffer) => {
+      handleMessage(data).catch((err) => {
+        // 1ターンの失敗で通話全体を落とさない。原因を追えるようログに残し、お客様には聞き直す。
+        logWs('ws handler ERROR: ' + String((err as Error)?.message ?? err).slice(0, 160));
+        app.log.error({ err, callSid }, 'ws message handler failed');
+        send(socket, { type: 'text', token: '申し訳ありません、もう一度お願いできますか。', last: true });
+      });
+    });
+
+    const handleMessage = async (data: Buffer): Promise<void> => {
       let msg: IncomingMsg;
       try {
         msg = JSON.parse(data.toString());
@@ -176,7 +190,7 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
           };
           // '#' で即確定。それ以外は入力が途切れて約2.8秒で確定。
           if (raw.includes('#')) { await flushDtmf(); }
-          else { dtmfTimer = setTimeout(() => { void flushDtmf(); }, 2800); }
+          else { dtmfTimer = setTimeout(() => { flushDtmf().catch((e) => logWs('dtmf ERROR: ' + String(e?.message ?? e).slice(0, 120))); }, 2800); }
           break;
         }
 
@@ -187,9 +201,10 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
         default:
           break;
       }
-    });
+    };
 
     socket.on('close', (code: number) => {
+      activeCalls = Math.max(0, activeCalls - 1);
       logWs(`ws CLOSE code=${code} callSid=${callSid || '(none)'}`);
       app.log.info({ callSid }, 'ws closed');
     });

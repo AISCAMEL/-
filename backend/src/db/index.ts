@@ -11,10 +11,48 @@ const pool = enabled
   ? new pg.Pool({
       connectionString: config.databaseUrl,
       ssl: isLocalDb ? undefined : { rejectUnauthorized: false },
+      // 接続が取れないときに着信Webhook（Twilioは約15秒で打ち切り）を道連れにしない。
+      connectionTimeoutMillis: Number(process.env.DB_CONNECT_TIMEOUT_MS ?? 8000),
+      // pooler 側に切られる前にアイドル接続を手放す。
+      idleTimeoutMillis: 30_000,
     })
   : null;
 
+// アイドル中の接続がDB側（Supabase pooler の再起動・アイドル切断など）で切られると
+// pg.Pool は 'error' を emit する。リスナーが無いとプロセスごと落ちて全通話が切れるため、
+// ログだけ残して継続する（次のクエリで新しい接続が張られる）。
+pool?.on('error', (err) => {
+  console.error('[db] idle client error (continuing):', err?.message ?? err);
+});
+
 export const dbEnabled = enabled;
+
+/** DB疎通確認（/ready 用）。DB未設定なら null。秘密情報は返さない。 */
+export async function pingDb(timeoutMs = 3000): Promise<{ ok: boolean; ms: number; error?: string } | null> {
+  if (!pool) return null;
+  const t0 = Date.now();
+  try {
+    await Promise.race([
+      pool.query('select 1'),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs)),
+    ]);
+    return { ok: true, ms: Date.now() - t0 };
+  } catch (err) {
+    // 接続文字列などが混ざらないよう、エラーは種類だけ返す。
+    const msg = String((err as Error)?.message ?? err);
+    const kind = /timeout/i.test(msg) ? 'timeout'
+      : /password|auth/i.test(msg) ? 'auth_failed'
+      : /ENOTFOUND|getaddrinfo/i.test(msg) ? 'dns'
+      : /ECONNREFUSED|ECONNRESET|terminat/i.test(msg) ? 'connection'
+      : 'error';
+    return { ok: false, ms: Date.now() - t0, error: kind };
+  }
+}
+
+/** シャットダウン時にプールを閉じる。 */
+export async function closeDb(): Promise<void> {
+  if (pool) await pool.end().catch(() => {});
+}
 
 export async function query<T = any>(text: string, params: unknown[] = []): Promise<T[]> {
   if (!pool) return [];

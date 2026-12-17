@@ -6,7 +6,9 @@ import {
 import { getUsageSummary } from '../db/queries.js';
 
 // 閲覧キー。当社(アイズ)用＝原価・利益も見える。クライアント用＝売価のみ。
-function adminKey(): string { return process.env.COST_VIEW_KEY ?? config.twilio.staffPin ?? 'diag2026'; }
+// 既定キー（公開リポジトリに記載）へのフォールバックは廃止。また従来は COST_VIEW_KEY 未設定かつ
+// STAFF_PHONE_PIN 未設定のとき adminKey が空文字になり、キー無しで管理者表示になっていた。
+function adminKey(): string { return process.env.COST_VIEW_KEY || config.twilio.staffPin || ''; }
 function clientKey(): string | null { return process.env.CLIENT_VIEW_KEY ?? null; }
 
 // 音声合成(ElevenLabs)・音声認識(STT)の概算原価（USD/分）。環境変数で調整可。
@@ -39,7 +41,8 @@ export async function registerCostRoutes(app: FastifyInstance): Promise<void> {
     const q = (req.query ?? {}) as Record<string, string>;
     const key = String(q.key ?? '');
     const ck = clientKey();
-    const view: 'admin' | 'client' | null = key === adminKey() ? 'admin' : (ck && key === ck ? 'client' : null);
+    const ak = adminKey();
+    const view: 'admin' | 'client' | null = ak && key === ak ? 'admin' : (ck && key === ck ? 'client' : null);
     if (!view) return reply.code(401).send({ ok: false, message: 'キーが違います。' });
 
     const tenantId = config.demoTenantId;

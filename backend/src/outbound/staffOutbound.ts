@@ -8,8 +8,10 @@ import {
 import { createBridgeCall, toE164JP } from '../voice/staffPhone.js';
 
 // 発信システムの閲覧キー（名簿は顧客情報のため保護）。
-function staffKey(): string { return config.twilio.staffPin || process.env.COST_VIEW_KEY || 'diag2026'; }
-function auth(q: Record<string, string>): boolean { return String(q.key ?? '') === staffKey(); }
+// 公開リポジトリに載っていた既定キーへのフォールバックは廃止（第三者が発信＝Twilio課金を起こせたため）。
+// STAFF_PHONE_PIN か COST_VIEW_KEY が未設定ならこの機能は無効（401）。
+function staffKey(): string { return config.twilio.staffPin || process.env.COST_VIEW_KEY || ''; }
+function auth(q: Record<string, string>): boolean { const k = staffKey(); return k.length > 0 && String(q.key ?? '') === k; }
 
 // 貼り付けCSV/改行テキストを連絡先に変換。1行 = 名前,電話,会社,カテゴリ,メモ（電話だけでも可）。
 function parseBulk(text: string): Array<Record<string, string>> {
