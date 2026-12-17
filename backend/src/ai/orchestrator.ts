@@ -2,6 +2,7 @@ import { chatJson, chatTextStream, chatAgentStream, llmEnabled } from './llm.js'
 import { buildSystemPrompt, buildReplyPrompt, buildOutboundSystemPrompt } from './prompts.js';
 import { schedulingTools, makeSchedulingRunner } from './schedulingTools.js';
 import { isAssessmentTenant } from '../calendar/index.js';
+import { phoneHeardNote } from './phone.js';
 import type { AiTurnResult, ExtractedFields, TenantContext, TranscriptLine } from '../types.js';
 
 const EMPTY_EXTRACTED: ExtractedFields = {
@@ -22,6 +23,9 @@ export class ConversationOrchestrator {
   private extracted: ExtractedFields = { ...EMPTY_EXTRACTED };
   private lastResult: AiTurnResult | null = null;
   private endCallRequested = false; // end_call ツールで通話終了が要求されたか
+  // 履歴の index → AI にだけ渡す注記（電話番号の先頭桁欠け検知など）。
+  // 文字起こし・要約（transcript）には混ぜない。
+  private readonly notes = new Map<number, string>();
 
   // outbound を渡すと「電話をかける側」のプロンプトに切り替わる。
   // runtime にDB上のtenantId/callIdを渡すと、着信時にスケジューリング用ツールを有効化する。
@@ -35,6 +39,28 @@ export class ConversationOrchestrator {
     return this.outbound
       ? buildOutboundSystemPrompt(this.ctx, this.outbound.purpose, this.outbound.goal)
       : buildSystemPrompt(this.ctx);
+  }
+
+  // LLM に渡す会話。お客様の発話に注記があれば、その発話の末尾に付けて渡す。
+  private llmMessages(system: string) {
+    return [
+      { role: 'system' as const, content: system },
+      ...this.history.map((l, i) => ({
+        role: (l.speaker === 'customer' ? 'user' : 'assistant') as 'user' | 'assistant',
+        content: this.notes.has(i) ? `${l.message}\n${this.notes.get(i)}` : l.message,
+      })),
+    ];
+  }
+
+  // お客様の発話を履歴に積み、電話番号の聞き取りに不整合があれば注記を付ける。
+  private pushCustomer(text: string): void {
+    const prevAi = [...this.history].reverse().find((l) => l.speaker === 'ai')?.message ?? '';
+    this.history.push({ speaker: 'customer', message: text });
+    // 電話番号の話題のときだけ判定（管理番号・金額などを誤って電話番号扱いしない）。
+    const phoneContext = /電話|番号|携帯|連絡先|ご連絡/.test(prevAi) || /電話|番号|携帯|ゼロ|0[5789]0/.test(text);
+    if (!phoneContext) return;
+    const note = phoneHeardNote(text);
+    if (note) this.notes.set(this.history.length - 1, note);
   }
 
   // 音声用：返答を平文でストリーミング生成し、合間を最小化する。
@@ -53,17 +79,11 @@ export class ConversationOrchestrator {
     text: string,
     onDelta: (t: string) => void,
   ): Promise<{ reply: string; should_transfer: boolean; should_end_call: boolean }> {
-    this.history.push({ speaker: 'customer', message: text });
+    this.pushCustomer(text);
 
     let reply: string | null = null;
     if (llmEnabled && !this.outbound) {
-      const messages = [
-        { role: 'system' as const, content: this.replyPrompt() },
-        ...this.history.map((l) => ({
-          role: (l.speaker === 'customer' ? 'user' : 'assistant') as 'user' | 'assistant',
-          content: l.message,
-        })),
-      ];
+      const messages = this.llmMessages(this.replyPrompt());
       // DB上のtenantIdがあれば、空き確認・仮予約・通話終了ツールを使えるようにする。
       const tid = this.runtime?.tenantId;
       if (tid) {
@@ -111,13 +131,18 @@ export class ConversationOrchestrator {
     return this.history;
   }
 
+  /** テスト・診断用：AI にだけ渡した注記（履歴 index → 注記）。 */
+  get aiNotes(): ReadonlyMap<number, string> {
+    return this.notes;
+  }
+
   get latest(): AiTurnResult | null {
     return this.lastResult;
   }
 
   /** ユーザ発話を受けて AI のターン結果を返す。履歴も内部に蓄積する。 */
   async handleUserUtterance(text: string): Promise<AiTurnResult> {
-    this.history.push({ speaker: 'customer', message: text });
+    this.pushCustomer(text);
 
     const result = (await this.callLlm()) ?? this.fallback(text);
 
@@ -132,13 +157,7 @@ export class ConversationOrchestrator {
 
   private async callLlm(): Promise<AiTurnResult | null> {
     if (!llmEnabled) return null;
-    const messages = [
-      { role: 'system' as const, content: this.systemPrompt() },
-      ...this.history.map((l) => ({
-        role: (l.speaker === 'customer' ? 'user' : 'assistant') as 'user' | 'assistant',
-        content: l.message,
-      })),
-    ];
+    const messages = this.llmMessages(this.systemPrompt());
     const raw = await chatJson<Partial<AiTurnResult>>(messages);
     return raw ? normalize(raw) : null;
   }
