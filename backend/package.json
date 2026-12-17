@@ -13,7 +13,8 @@
     "start": "node dist/server.js",
     "doctor": "tsx src/scripts/doctor.ts",
     "test": "node --import tsx --test test/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "sim": "tsx src/scripts/simulate.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",

@@ -5,6 +5,7 @@ export interface CallNotificationInput {
   fromNumber: string;
   summary: CallSummary;
   statusLabel: string;   // 対応結果（例: AI対応完了 / 折り返し希望 / 担当者転送）
+  handoffMemo?: string | null; // 担当者向けの引き継ぎメモ（会話ガードが決定的に作成）
 }
 
 const SUBJECT = '【AIオペレーター24】新しい電話受付がありました';
@@ -42,7 +43,7 @@ export async function sendCallNotification(
 }
 
 // docs/api.md の本文項目に準拠。
-function renderBody({ fromNumber, summary, statusLabel }: CallNotificationInput): string {
+function renderBody({ fromNumber, summary, statusLabel, handoffMemo }: CallNotificationInput): string {
   const v = (x: string | null) => x ?? '—';
   return [
     `顧客名: ${v(summary.customer_name)}`,
@@ -56,6 +57,7 @@ function renderBody({ fromNumber, summary, statusLabel }: CallNotificationInput)
     '',
     '― 通話要約 ―',
     summary.summary,
+    ...(handoffMemo ? ['', handoffMemo] : []),
   ].join('\n');
 }
 

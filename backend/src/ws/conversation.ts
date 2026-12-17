@@ -12,7 +12,7 @@ import type { TenantContext } from '../types.js';
 // Twilio Conversation Relay から届くメッセージ種別（主要なもの）。
 interface SetupMsg { type: 'setup'; callSid: string; sessionId?: string; from?: string; to?: string; customParameters?: Record<string, string>; }
 interface PromptMsg { type: 'prompt'; voicePrompt: string; last?: boolean; }
-interface InterruptMsg { type: 'interrupt'; }
+interface InterruptMsg { type: 'interrupt'; utteranceUntilInterrupt?: string; durationUntilInterruptMs?: number; }
 type IncomingMsg = SetupMsg | PromptMsg | InterruptMsg | { type: string; [k: string]: unknown };
 
 // DBが無い/テナント未解決時のデモ用フォールバックコンテキスト。
@@ -45,6 +45,30 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
     // DTMF（電話キー入力）の桁を貯めるバッファと、入力終了を見るタイマー。
     let dtmfBuffer = '';
     let dtmfTimer: ReturnType<typeof setTimeout> | undefined;
+    // 無音の聞き直しタイマー（CONVERSATION_SILENCE_MS>0 のときだけ）。
+    let silenceTimer: ReturnType<typeof setTimeout> | undefined;
+    let ended = false;
+    const clearSilence = () => { if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = undefined; } };
+    // AIの返答を送り終えたら、読み上げ時間＋待ち時間の後に無音チェックを仕掛ける。
+    // ConversationRelay は読み上げ終了を通知しないので、1文字あたり約150msで読み上げ時間を見込む。
+    const armSilence = (spoken: string) => {
+      clearSilence();
+      if (!config.silenceRepromptMs || ended) return;
+      const wait = config.silenceRepromptMs + Math.min(20_000, spoken.length * 150);
+      silenceTimer = setTimeout(() => {
+        const session = getSession(callSid);
+        if (!session || ended) return;
+        const r = session.orchestrator.handleSilence((tok) => send(socket, { type: 'text', token: tok, last: false }));
+        if (!r) return;
+        send(socket, { type: 'text', token: '', last: true });
+        logWs(`silence reprompt -> ${r.should_end_call ? 'end' : 'reprompt'}`);
+        if (session.callId) {
+          void saveTranscriptLine(session.callId, session.tenantId, { speaker: 'ai', message: r.reply }, sequence++).catch(() => {});
+        }
+        if (r.should_end_call) { ended = true; setTimeout(() => send(socket, { type: 'end' }), 3500); }
+        else armSilence(r.reply);
+      }, wait);
+    };
     logWs('ws OPEN (ConversationRelay connected)');
     socket.on('error', (e: Error) => logWs('ws ERROR: ' + String(e?.message ?? e).slice(0, 120)));
 
@@ -114,7 +138,7 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
             from, to,
             startedAt: Date.now(),
             // 着信時は空き確認・仮予約ツールを有効化（DB上のtenantId/callIdを渡す）。
-            orchestrator: new ConversationOrchestrator(tenant, outbound, { tenantId, callId }),
+            orchestrator: new ConversationOrchestrator(tenant, outbound, { tenantId, callId, callerId: from }),
           });
           app.log.info({ callSid, from, to, tenant: tenant.companyName, outbound: Boolean(outbound) }, 'ws setup');
 
@@ -124,42 +148,58 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
           if (greeting) {
             logWs(`greeting speak: "${greeting.slice(0, 40)}"`);
             send(socket, { type: 'text', token: greeting, last: true });
+            // 会話ガードに「最初に用件を聞いた」ことを伝える（聞き直し・無音対応の基準になる）。
+            getSession(m.callSid)?.orchestrator.noteGreeting(greeting);
+            armSilence(greeting);
           }
           break;
         }
 
         case 'prompt': {
           const m = msg as PromptMsg;
-          if (!m.voicePrompt) { logWs('prompt EMPTY (STT空)'); break; }
+          clearSilence();
           const session = getSession(callSid);
           if (!session) { logWs('prompt but NO SESSION'); break; }
-          logWs(`prompt: "${m.voicePrompt.slice(0, 50)}"`);
+          // STT が空の prompt は従来どおり無視する（雑音で頻発すると聞き直しがうるさくなるため）。
+          // 「えーと」等の言葉にならない発話は会話ガードが「聞き取れない」として言い直す。
+          // 黙ったままの場合は無音タイマー（CONVERSATION_SILENCE_MS）で扱う。
+          if (!m.voicePrompt) { logWs('prompt EMPTY (STT空)'); armSilence(''); break; }
+          logWs(`prompt: "${(m.voicePrompt ?? '').slice(0, 50)}"`);
 
           // 返答をストリーミング生成：トークンが届くたびに即発話（合間を最小化）。
           // Conversation Relay は last:false のtextを順次受け取り、届いた分から読み上げる。
           const result = await session.orchestrator.handleUserUtteranceStream(
-            m.voicePrompt,
+            m.voicePrompt ?? '',
             (delta) => send(socket, { type: 'text', token: delta, last: false }),
           );
           // 生成完了を通知（これで読み上げが確定する）。
           send(socket, { type: 'text', token: '', last: true });
           logWs(`reply: "${(result.reply ?? '').slice(0, 50)}"`);
+          const o = session.orchestrator;
+          if (o.lastDirectReason || o.lastGuardActions.length) {
+            logWs(`guard: ${o.lastDirectReason ? 'direct=' + o.lastDirectReason + ' ' : ''}${o.lastGuardActions.join(',')}`.slice(0, 160));
+          }
 
           // 文字起こしは発話を止めないよう、await せずに永続化（遅延の原因にしない）。
           if (session.callId) {
             const cid = session.callId, tid = session.tenantId;
-            void saveTranscriptLine(cid, tid, { speaker: 'customer', message: m.voicePrompt }, sequence++).catch(() => {});
+            void saveTranscriptLine(cid, tid, { speaker: 'customer', message: m.voicePrompt || '（聞き取れず）' }, sequence++).catch(() => {});
             void saveTranscriptLine(cid, tid, { speaker: 'ai', message: result.reply }, sequence++).catch(() => {});
           }
 
           // 転送指示があれば end して TwiML 側の転送に委ねる。
           if (result.should_transfer) {
-            send(socket, { type: 'end' });
+            ended = true;
+            // 「おつなぎします」を言い終えてから切り替える（connect-ended で <Dial>）。
+            setTimeout(() => send(socket, { type: 'end' }), 2500);
           } else if (result.should_end_call) {
+            ended = true;
             // 通話終了（営業お断り後／用件完了の締め後）。締めの発話が切れないよう
             // 少し待ってから end を送る。
             logWs('end_call requested -> ending after farewell');
             setTimeout(() => send(socket, { type: 'end' }), 3500);
+          } else {
+            armSilence(result.reply);
           }
           break;
         }
@@ -167,6 +207,7 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
         case 'dtmf': {
           // 電話のキー入力（プッシュボタン）。音声で番号が安定しない時の確実な入力手段。
           const raw = String((msg as { digit?: unknown }).digit ?? '');
+          clearSilence();
           const d = raw.replace(/[^0-9]/g, '');
           if (d) dtmfBuffer += d;
           if (dtmfTimer) clearTimeout(dtmfTimer);
@@ -182,6 +223,7 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
               text, (tok) => send(socket, { type: 'text', token: tok, last: false }),
             );
             send(socket, { type: 'text', token: '', last: true });
+            armSilence(result.reply);
             if (session.callId) {
               const cid = session.callId, tid = session.tenantId;
               void saveTranscriptLine(cid, tid, { speaker: 'customer', message: `[キー入力] ${digits}` }, sequence++).catch(() => {});
@@ -194,9 +236,15 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
           break;
         }
 
-        case 'interrupt':
-          // ユーザの割り込み。MVPでは特別処理なし（次の prompt を待つ）。
+        case 'interrupt': {
+          // お客様の割り込みで AI の発話が途中で止まった。実際に聞こえた所までを履歴に残し、
+          // 確認の質問が最後まで届いていなければ、その確認は無効にする（次の「はい」で確定しない）。
+          clearSilence();
+          const im = msg as InterruptMsg;
+          getSession(callSid)?.orchestrator.handleInterrupt(im.utteranceUntilInterrupt);
+          logWs(`interrupt after ${im.durationUntilInterruptMs ?? '?'}ms`);
           break;
+        }
 
         default:
           break;
@@ -204,6 +252,9 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
     };
 
     socket.on('close', (code: number) => {
+      ended = true;
+      clearSilence();
+      if (dtmfTimer) clearTimeout(dtmfTimer);
       activeCalls = Math.max(0, activeCalls - 1);
       logWs(`ws CLOSE code=${code} callSid=${callSid || '(none)'}`);
       app.log.info({ callSid }, 'ws closed');

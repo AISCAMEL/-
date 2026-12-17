@@ -171,6 +171,9 @@ export async function chatAgentStream(
   runTool: ToolRunner,
   onDelta: (t: string) => void,
   maxTokens = 400,
+  // 中間の「少々お待ちください」だけを即座に流す先（未指定なら onDelta）。
+  // 会話ガードが最終返答をまとめて検査するため、最終返答とは別経路で流せるようにする。
+  onFiller: (t: string) => void = onDelta,
 ): Promise<string | null> {
   if (!anthropic) return chatTextStream(messages, onDelta, maxTokens);
   const { system, convo } = splitForClaude(messages);
@@ -216,7 +219,7 @@ export async function chatAgentStream(
       }
       // 中間ターン：モデルのテキスト(stepText)は発話しない。
       // 処理に時間がかかるので、繋ぎの定型句だけ一度流す（無音回避）。
-      if (!spokeFiller) { onDelta('少々お待ちください。'); spokeFiller = true; }
+      if (!spokeFiller) { onFiller('少々お待ちください。'); spokeFiller = true; }
       // アシスタントのツール要求を会話に積む。
       msgs.push({ role: 'assistant', content: final.content });
       // 各ツールを実行し、結果をまとめて返す。

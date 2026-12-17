@@ -5,6 +5,7 @@ export interface SlackNotificationInput {
   fromNumber: string;
   summary: CallSummary;
   statusLabel: string;
+  handoffMemo?: string | null;
 }
 
 /** Slack Incoming Webhook に通話結果を通知する。 */
@@ -30,7 +31,7 @@ export async function sendSlackNotification(
   }
 }
 
-function buildBlocks({ fromNumber, summary, statusLabel }: SlackNotificationInput) {
+function buildBlocks({ fromNumber, summary, statusLabel, handoffMemo }: SlackNotificationInput) {
   const v = (x: string | null) => x ?? '—';
   const fields = [
     ['顧客名', v(summary.customer_name)],
@@ -49,6 +50,9 @@ function buildBlocks({ fromNumber, summary, statusLabel }: SlackNotificationInpu
     { type: 'section', text: { type: 'mrkdwn', text: `*通話要約*\n${summary.summary || '—'}` } },
     ...(summary.next_action
       ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: `🔸 次の対応: ${summary.next_action}` }] }]
+      : []),
+    ...(handoffMemo
+      ? [{ type: 'section', text: { type: 'mrkdwn', text: '```' + handoffMemo + '```' } }]
       : []),
   ];
 }

@@ -2,7 +2,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { config } from '../config.js';
 import { verifyTwilioSignature } from './signature.js';
 import { getSession, deleteSession } from './sessionStore.js';
-import { resolveTenantByPhone, finalizeCall, recordNotification, recordUsage } from '../db/index.js';
+import { resolveTenantByPhone, finalizeCall, recordNotification, recordUsage, saveTranscriptLine } from '../db/index.js';
+import { formatHandoffMemo } from '../ai/dialog/handoff.js';
+import { TRANSFER_NO_ANSWER, TRANSFER_UNAVAILABLE } from '../ai/dialog/phrases.js';
 import { summarizeCall } from '../ai/summarize.js';
 import { sendCallNotification } from '../notify/email.js';
 import { sendSlackNotification } from '../notify/slack.js';
@@ -153,12 +155,43 @@ export async function registerTwilioRoutes(app: FastifyInstance): Promise<void> 
     if (!verifyTwilioSignature(req, body)) return reply.code(403).send('invalid signature');
 
     const callSid = body.CallSid ?? '';
+    // 会話で「担当者へ転送」と判定されたか（後処理でセッションが消える前に読む）。
+    // 実転送は VOICE_TRANSFER_ENABLED=true のときだけ（既定は折り返しで引き継ぐ）。
+    const session = getSession(callSid);
+    const wantTransfer = Boolean(config.voiceTransferEnabled && session?.orchestrator.latest?.should_transfer);
+    let transferTo: string | null = null;
+    if (wantTransfer && session) {
+      const t = await resolveTenantByPhone(session.to).catch(() => null);
+      if (t?.humanTransferEnabled && t.transferPhoneNumber) transferTo = t.transferPhoneNumber;
+    }
+
     // 非同期で後処理（応答はすぐ返して Twilio をブロックしない）。
     finalizeAndNotify(app, callSid).catch((err) =>
       app.log.error({ err, callSid }, 'finalizeAndNotify failed'));
 
     reply.header('Content-Type', 'text/xml');
+    if (transferTo && session) {
+      // 担当者へ転送。出なかった場合は transfer-result で折り返し案内をして切る。
+      const base = publicBaseFromReq(req);
+      logEvent(`transfer dial sid=${callSid.slice(0, 12)}`);
+      return reply.send(`<?xml version="1.0" encoding="UTF-8"?><Response><Dial callerId="${escapeXml(session.to)}" timeout="20" action="${base.api}/api/twilio/transfer-result"><Number>${escapeXml(transferTo)}</Number></Dial></Response>`);
+    }
+    if (wantTransfer) {
+      // 転送先が無い：折り返し案内をして切る。
+      return reply.send(`<?xml version="1.0" encoding="UTF-8"?><Response><Say language="ja-JP">${escapeXml(TRANSFER_UNAVAILABLE)}</Say><Hangup/></Response>`);
+    }
     return reply.send('<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>');
+  });
+
+  // 転送（<Dial>）の結果。担当者が出なかった・話し中なら、折り返し案内をして切る。
+  app.post('/api/twilio/transfer-result', async (req, reply) => {
+    const body = (req.body ?? {}) as Record<string, string>;
+    if (!verifyTwilioSignature(req, body)) return reply.code(403).send('invalid signature');
+    const status = body.DialCallStatus ?? '';
+    logEvent(`transfer-result status=${status}`);
+    reply.header('Content-Type', 'text/xml');
+    if (status === 'completed') return reply.send('<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>');
+    return reply.send(`<?xml version="1.0" encoding="UTF-8"?><Response><Say language="ja-JP">${escapeXml(TRANSFER_NO_ANSWER)}</Say><Hangup/></Response>`);
   });
 }
 
@@ -170,9 +203,22 @@ async function finalizeAndNotify(app: FastifyInstance, callSid: string): Promise
     return;
   }
 
-  const lines = session.orchestrator.transcript;
+  const lines = session.orchestrator.transcript.filter((l) => l.speaker !== 'system');
   const durationSec = Math.round((Date.now() - session.startedAt) / 1000);
   const summary = await summarizeCall(lines);
+
+  // 会話ガードが決定的に作った引き継ぎメモ。確認済みの値は LLM 要約より優先する。
+  const memo = session.orchestrator.handoffMemo();
+  const memoText = memo ? formatHandoffMemo(memo) : null;
+  if (memo) {
+    if (memo.customer_name.value && (memo.customer_name.confirmed || !summary.customer_name)) summary.customer_name = memo.customer_name.value;
+    if (memo.requested_datetime.label && (memo.requested_datetime.confirmed || !summary.requested_datetime)) summary.requested_datetime = memo.requested_datetime.label;
+    if (memo.callback_needed) {
+      summary.callback_requested = true;
+      summary.next_action = memo.next_action;
+    } else if (!summary.next_action) summary.next_action = memo.next_action;
+    if (memo.urgency === 'high') summary.urgency = 'high';
+  }
 
   const last = session.orchestrator.latest;
   const statusLabel = last?.should_transfer
@@ -184,6 +230,11 @@ async function finalizeAndNotify(app: FastifyInstance, callSid: string): Promise
   if (session.callId) {
     await finalizeCall(session.callId, session.tenantId, summary, durationSec).catch((err) =>
       app.log.error({ err }, 'finalizeCall failed'));
+    // 引き継ぎメモを通話記録（文字起こしの system 行）に残す。スキーマ変更なし。
+    if (memoText) {
+      await saveTranscriptLine(session.callId, session.tenantId, { speaker: 'system', message: memoText }, 100000)
+        .catch((err) => app.log.error({ err }, 'save handoff memo failed'));
+    }
 
     // 利用量・原価を台帳(usage_records)に記録。
     const minutes = billableMinutes(durationSec);
@@ -216,17 +267,17 @@ async function finalizeAndNotify(app: FastifyInstance, callSid: string): Promise
   if (shouldNotify) {
     // --- メール通知 ---
     const dest = tenant?.notificationEmail ?? 'owner@example.com';
-    const mail = await sendCallNotification(dest, { fromNumber: session.from, summary, statusLabel }, tenant?.mailFrom ?? undefined);
+    const mail = await sendCallNotification(dest, { fromNumber: session.from, summary, statusLabel, handoffMemo: memoText }, tenant?.mailFrom ?? undefined);
     await recordNotification({
       tenantId: session.tenantId, callId: session.callId, type: 'email', destination: dest,
       status: mail.ok ? 'sent' : 'failed',
       subject: '【AIオペレーター24】新しい電話受付がありました',
-      payload: summary, error: mail.error ?? null,
+      payload: memo ? { ...summary, handoff_memo: memo } : summary, error: mail.error ?? null,
     }).catch((err) => app.log.error({ err }, 'recordNotification(email) failed'));
 
     // --- Slack通知（Webhook設定時のみ） ---
     if (tenant?.slackWebhookUrl) {
-      const slack = await sendSlackNotification(tenant.slackWebhookUrl, { fromNumber: session.from, summary, statusLabel });
+      const slack = await sendSlackNotification(tenant.slackWebhookUrl, { fromNumber: session.from, summary, statusLabel, handoffMemo: memoText });
       await recordNotification({
         tenantId: session.tenantId, callId: session.callId, type: 'slack', destination: 'slack',
         status: slack.ok ? 'sent' : 'failed', subject: null, payload: summary, error: slack.error ?? null,

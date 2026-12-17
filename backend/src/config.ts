@@ -139,6 +139,15 @@ export const config = {
   // 管理画面フロントの許可オリジン（CORS）。
   corsOrigin: process.env.CORS_ORIGIN ?? '*',
 
+  // 会話中の「担当者へ転送」を実際の電話転送（<Dial>）で行うか。既定は false＝折り返しで引き継ぐ。
+  // true にすると転送先へ発信が発生する（Twilio の通話料金がかかる）。実電話テストで確認してから有効化する。
+  voiceTransferEnabled: (process.env.VOICE_TRANSFER_ENABLED ?? 'false') === 'true',
+  // お客様が黙ったままのとき、言い直して聞き直すまでの待ち時間(ミリ秒)。0 で無効（既定）。
+  // ConversationRelay は読み上げ終了を通知しないため、読み上げ時間を見込んで加算する（実電話で調整が必要）。
+  silenceRepromptMs: Number(process.env.CONVERSATION_SILENCE_MS ?? 0),
+  // 会話ガード（聞き取り状態の管理・確認してから確定・出力チェック）。既定は有効。false で従来の挙動。
+  conversationGuardEnabled: (process.env.CONVERSATION_GUARD ?? 'true') !== 'false',
+
   defaultGreeting:
     process.env.DEFAULT_GREETING ??
     'お電話ありがとうございます。本日はどのようなご用件でしょうか？',
