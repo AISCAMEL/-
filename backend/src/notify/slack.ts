@@ -7,15 +7,29 @@ export interface SlackNotificationInput {
   statusLabel: string;
 }
 
+export type SlackResult = { ok: boolean; error?: string };
+
+/**
+ * Slack通知の宛先を決める。
+ * テナント設定 slack_webhook_url を優先し、未設定なら環境変数 SLACK_WEBHOOK_URL を使う。
+ * どちらも無ければ空文字（＝送信しない）。
+ */
+export function resolveSlackWebhookUrl(tenantWebhookUrl?: string | null): string {
+  const tenant = (tenantWebhookUrl ?? '').trim();
+  if (tenant) return tenant;
+  return (process.env.SLACK_WEBHOOK_URL ?? '').trim();
+}
+
 /** Slack Incoming Webhook に通話結果を通知する。 */
 export async function sendSlackNotification(
   webhookUrl: string,
   input: SlackNotificationInput,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<SlackResult> {
+  return postToSlack(webhookUrl, { blocks: buildBlocks(input), text: '新しい電話受付がありました' });
+}
+
+async function postToSlack(webhookUrl: string, payload: unknown): Promise<SlackResult> {
   if (!webhookUrl) return { ok: false, error: 'no webhook url' };
-
-  const payload = { blocks: buildBlocks(input), text: '新しい電話受付がありました' };
-
   try {
     const res = await fetch(webhookUrl, {
       method: 'POST',
@@ -51,4 +65,77 @@ function buildBlocks({ fromNumber, summary, statusLabel }: SlackNotificationInpu
       ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: `🔸 次の対応: ${summary.next_action}` }] }]
       : []),
   ];
+}
+
+// ---------------------------------------------------------------------------
+// 着信の瞬間通知
+// ---------------------------------------------------------------------------
+
+export interface IncomingCallSlackInput {
+  callSid: string;
+  fromNumber: string;
+  toNumber: string;
+  receivedAt: Date;
+  companyName?: string | null;  // 着信先テナント名（解決できた場合）
+  note?: string | null;         // 補足（例：発信者ルールでブロック）
+}
+
+/** Slack Incoming Webhook に「着信がありました」を即時通知する。 */
+export async function sendIncomingCallSlackNotification(
+  webhookUrl: string,
+  input: IncomingCallSlackInput,
+): Promise<SlackResult> {
+  const from = input.fromNumber || '非通知';
+  return postToSlack(webhookUrl, {
+    blocks: buildIncomingBlocks(input),
+    text: `📲 着信がありました（${from}）`,
+  });
+}
+
+/** 日時を JST の「YYYY/MM/DD HH:mm:ss」で表す。 */
+export function formatJst(d: Date): string {
+  const parts = new Intl.DateTimeFormat('ja-JP', {
+    timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  }).formatToParts(d);
+  const g = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${g('year')}/${g('month')}/${g('day')} ${g('hour')}:${g('minute')}:${g('second')}`;
+}
+
+export function buildIncomingBlocks(input: IncomingCallSlackInput) {
+  const fields = [
+    ['発信者番号', input.fromNumber || '非通知'],
+    ['着信先番号', input.toNumber || '—'],
+    ['着信時刻(JST)', formatJst(input.receivedAt)],
+    ['着信先', input.companyName || '—'],
+  ];
+  return [
+    { type: 'header', text: { type: 'plain_text', text: '📲 着信がありました（AIオペレーター応答中）', emoji: true } },
+    { type: 'section', fields: fields.map(([k, v]) => ({ type: 'mrkdwn', text: `*${k}*\n${v}` })) },
+    ...(input.note ? [{ type: 'section', text: { type: 'mrkdwn', text: `⚠️ ${input.note}` } }] : []),
+    { type: 'context', elements: [{ type: 'mrkdwn', text: `CallSid: \`${input.callSid || '—'}\`` }] },
+  ];
+}
+
+// --- 同一CallSidの重複通知防止（Twilioのwebhook再送対策） ---
+// 単一プロセス前提のインメモリ（sessionStore と同じ前提）。再起動を跨いだ重複は防げない。
+const INCOMING_DEDUP_TTL_MS = 10 * 60 * 1000;
+const INCOMING_DEDUP_MAX = 5000;
+const notifiedIncoming = new Map<string, number>();
+
+/**
+ * この CallSid の着信通知を今送ってよいかを判定し、送ってよければ記録する。
+ * 同じ CallSid で TTL 内に再度呼ばれたら false を返す。CallSid が空なら常に true。
+ */
+export function claimIncomingNotification(callSid: string, now: number = Date.now()): boolean {
+  if (!callSid) return true;
+  for (const [sid, at] of notifiedIncoming) {
+    if (now - at < INCOMING_DEDUP_TTL_MS && notifiedIncoming.size <= INCOMING_DEDUP_MAX) break;
+    notifiedIncoming.delete(sid);  // 古い順に掃除（Map は挿入順）
+  }
+  const prev = notifiedIncoming.get(callSid);
+  if (prev !== undefined && now - prev < INCOMING_DEDUP_TTL_MS) return false;
+  notifiedIncoming.delete(callSid);
+  notifiedIncoming.set(callSid, now);
+  return true;
 }

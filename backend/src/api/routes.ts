@@ -3,7 +3,7 @@ import { authenticate, requireSuperAdmin, requireRole, authenticateApiKey } from
 import * as apikeys from '../apikeys/repo.js';
 import * as q from '../db/queries.js';
 import { sendCallNotification } from '../notify/email.js';
-import { sendSlackNotification } from '../notify/slack.js';
+import { sendSlackNotification, resolveSlackWebhookUrl } from '../notify/slack.js';
 import { getSettings } from '../db/queries.js';
 import { tenantTestReply, type TestTurn } from '../ai/testchat.js';
 import { sendWeeklyDigest } from '../notify/digest.js';
@@ -336,10 +336,11 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
       tenantId: p.tenantId, callId: call.id, type: 'email', destination: dest,
       status: result.ok ? 'sent' : 'failed', subject: '【AIオペレーター24】通知の再送', error: result.error ?? null,
     });
-    // Slack Webhook 設定時はSlackにも通知する
+    // Slack Webhook 設定時はSlackにも通知する（テナント設定 → 環境変数 SLACK_WEBHOOK_URL の順）
     let slack: { ok: boolean; error?: string } | null = null;
-    if (settings?.slack_webhook_url) {
-      slack = await sendSlackNotification(settings.slack_webhook_url, { fromNumber: call.from_number ?? '', summary, statusLabel: '再通知' });
+    const slackUrl = resolveSlackWebhookUrl(settings?.slack_webhook_url);
+    if (slackUrl) {
+      slack = await sendSlackNotification(slackUrl, { fromNumber: call.from_number ?? '', summary, statusLabel: '再通知' });
       await q.addNotification({
         tenantId: p.tenantId, callId: call.id, type: 'slack', destination: 'Slack',
         status: slack.ok ? 'sent' : 'failed', subject: null, error: slack.error ?? null,

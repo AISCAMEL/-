@@ -5,7 +5,9 @@ import { getSession, deleteSession } from './sessionStore.js';
 import { resolveTenantByPhone, finalizeCall, recordNotification, recordUsage } from '../db/index.js';
 import { summarizeCall } from '../ai/summarize.js';
 import { sendCallNotification } from '../notify/email.js';
-import { sendSlackNotification } from '../notify/slack.js';
+import {
+  sendSlackNotification, sendIncomingCallSlackNotification, resolveSlackWebhookUrl, claimIncomingNotification,
+} from '../notify/slack.js';
 import { billableMinutes, aiCostJpy, transferAddCostJpy } from '../billing/rates.js';
 import { getCallerRule } from '../db/queries.js';
 import { getCampaignById } from '../outbound/repo.js';
@@ -105,6 +107,16 @@ export async function registerTwilioRoutes(app: FastifyInstance): Promise<void> 
 
     // 発信者ルール（ブロック/専用アナウンス）を適用。
     const rule = await getCallerRule(tenantId, from).catch(() => null);
+
+    // 着信の瞬間にSlackへ通知（fire-and-forget：TwiML応答を待たせない／失敗はログのみ）。
+    notifyIncomingCall(app, {
+      callSid: body.CallSid ?? '', from, to, receivedAt: new Date(),
+      tenantId: tenant?.tenantId ?? null,
+      companyName: tenant?.companyName ?? null,
+      tenantWebhookUrl: tenant?.slackWebhookUrl ?? null,
+      blocked: rule?.action === 'block',
+    }).catch((err) => app.log.error({ err: String(err) }, 'notifyIncomingCall failed'));
+
     reply.header('Content-Type', 'text/xml');
     if (rule?.action === 'block') {
       const msg = escapeXml(rule.message || '申し訳ありませんが、このお電話はお受けできません。');
@@ -224,9 +236,10 @@ async function finalizeAndNotify(app: FastifyInstance, callSid: string): Promise
       payload: summary, error: mail.error ?? null,
     }).catch((err) => app.log.error({ err }, 'recordNotification(email) failed'));
 
-    // --- Slack通知（Webhook設定時のみ） ---
-    if (tenant?.slackWebhookUrl) {
-      const slack = await sendSlackNotification(tenant.slackWebhookUrl, { fromNumber: session.from, summary, statusLabel });
+    // --- Slack通知（テナント設定 → 環境変数 SLACK_WEBHOOK_URL の順で宛先解決。どちらも無ければ送らない） ---
+    const slackUrl = resolveSlackWebhookUrl(tenant?.slackWebhookUrl);
+    if (slackUrl) {
+      const slack = await sendSlackNotification(slackUrl, { fromNumber: session.from, summary, statusLabel });
       await recordNotification({
         tenantId: session.tenantId, callId: session.callId, type: 'slack', destination: 'slack',
         status: slack.ok ? 'sent' : 'failed', subject: null, payload: summary, error: slack.error ?? null,
@@ -235,4 +248,36 @@ async function finalizeAndNotify(app: FastifyInstance, callSid: string): Promise
   }
 
   deleteSession(callSid);
+}
+
+// 着信の瞬間通知。incoming-call から await せずに呼ぶ。
+// 宛先はテナント設定 slack_webhook_url を優先し、未設定なら環境変数 SLACK_WEBHOOK_URL。
+// Twilio の webhook 再送で同じ CallSid が来ても通知は1回だけ（インメモリで重複排除）。
+async function notifyIncomingCall(app: FastifyInstance, input: {
+  callSid: string; from: string; to: string; receivedAt: Date;
+  tenantId: string | null; companyName: string | null; tenantWebhookUrl: string | null; blocked: boolean;
+}): Promise<void> {
+  const url = resolveSlackWebhookUrl(input.tenantWebhookUrl);
+  if (!url) return;
+  if (!claimIncomingNotification(input.callSid)) {
+    logEvent(`incoming-call slack SKIP (duplicate) sid=${input.callSid.slice(0, 12)}`);
+    return;
+  }
+  const res = await sendIncomingCallSlackNotification(url, {
+    callSid: input.callSid, fromNumber: input.from, toNumber: input.to, receivedAt: input.receivedAt,
+    companyName: input.companyName,
+    note: input.blocked ? '発信者ルールによりブロック対象の番号です（自動で切断しました）' : null,
+  });
+  if (!res.ok) app.log.warn({ callSid: input.callSid, error: res.error }, 'incoming-call slack notify failed');
+  logEvent(`incoming-call slack ${res.ok ? 'SENT' : 'FAILED'} sid=${input.callSid.slice(0, 12)}`);
+
+  // 通知ログ（テナントが解決できた場合のみ。call レコードはWS接続後に作られるため call_id は null）。
+  if (input.tenantId) {
+    await recordNotification({
+      tenantId: input.tenantId, callId: null, type: 'slack', destination: 'slack',
+      status: res.ok ? 'sent' : 'failed', subject: '着信通知',
+      payload: { event: 'incoming_call', call_sid: input.callSid, from: input.from, to: input.to },
+      error: res.error ?? null,
+    }).catch((err) => app.log.error({ err: String(err) }, 'recordNotification(slack incoming) failed'));
+  }
 }
