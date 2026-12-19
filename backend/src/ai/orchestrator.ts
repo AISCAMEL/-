@@ -145,11 +145,17 @@ export class ConversationOrchestrator {
     return { reply, should_transfer, should_end_call };
   }
 
-  /** 信用情報の記録省略（redact_credit_info のテナントのみ）。応答生成のあとで履歴を置き換える。 */
+  /** 信用情報の記録省略（redact_credit_info のテナントのみ）。応答生成のあとで、直近のお客様の発言と
+   *  AIの返答（お客様の話を復唱してしまった場合）を履歴上で置き換える。次のターン以降の会話・要約・記録に残さない。 */
   private redactLastCustomer(): void {
     if (!this.ctx.aiPolicy?.redact_credit_info) return;
+    let aiDone = false;
     for (let i = this.history.length - 1; i >= 0; i--) {
-      if (this.history[i].speaker === 'customer') {
+      const sp = this.history[i].speaker;
+      if (sp === 'ai' && !aiDone) {
+        aiDone = true;
+        this.history[i] = { ...this.history[i], message: redactCreditInfo(this.history[i].message, this.ctx.aiPolicy) };
+      } else if (sp === 'customer') {
         this.history[i] = { ...this.history[i], message: redactCreditInfo(this.history[i].message, this.ctx.aiPolicy) };
         return;
       }

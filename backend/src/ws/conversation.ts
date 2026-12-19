@@ -136,7 +136,7 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
           if (session.callId) {
             const cid = session.callId, tid = session.tenantId;
             void saveTranscriptLine(cid, tid, { speaker: 'customer', message: session.orchestrator.redactForRecord(m.voicePrompt) }, sequence++).catch(() => {});
-            void saveTranscriptLine(cid, tid, { speaker: 'ai', message: result.reply }, sequence++).catch(() => {});
+            void saveTranscriptLine(cid, tid, { speaker: 'ai', message: session.orchestrator.redactForRecord(result.reply) }, sequence++).catch(() => {});
           }
 
           // 転送指示があれば end して TwiML 側の転送に委ねる。
@@ -174,7 +174,7 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
             if (session.callId) {
               const cid = session.callId, tid = session.tenantId;
               void saveTranscriptLine(cid, tid, { speaker: 'customer', message: `[キー入力] ${digits}` }, sequence++).catch(() => {});
-              void saveTranscriptLine(cid, tid, { speaker: 'ai', message: result.reply }, sequence++).catch(() => {});
+              void saveTranscriptLine(cid, tid, { speaker: 'ai', message: session.orchestrator.redactForRecord(result.reply) }, sequence++).catch(() => {});
             }
           };
           // '#' で即確定。それ以外は入力が途切れて約2.8秒で確定。

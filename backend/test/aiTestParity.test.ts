@@ -133,6 +133,32 @@ test('AI応対テスト：予約できる店舗でも、テストでは予約・
   }
 });
 
+test('信用情報の記録省略：お客様の発言に加え、AIが復唱した返答も履歴（次のターン・要約・記録）から省く', async () => {
+  const { ctx } = await load();
+  const { ConversationOrchestrator } = await import('../src/ai/orchestrator.js');
+  const { CREDIT_REDACTED } = await import('../src/ai/policy.js');
+  const o = new ConversationOrchestrator(ctx, undefined, { tenantId: CARMEL_ID, callId: null, callerNumber: null, testMode: true });
+  script = [
+    { text: '自己破産のご経験があるとのこと、承知しました。詳しいご事情は担当者が直接お伺いします。' },
+    { text: '承知いたしました。お名前を伺えますか。' },
+  ];
+  requests.length = 0;
+  const r1 = await o.handleUserUtteranceStream('実は自己破産していて', () => {});
+  assert.ok(r1.reply.includes('担当者が直接お伺いします'));
+  await o.handleUserUtteranceStream('試乗もしたいです', () => {});
+  assert.ok(!JSON.stringify(requests[1].body.messages).includes('自己破産'), '次のターンのAIに渡さない');
+  assert.ok(o.transcript.every((l) => !l.message.includes('自己破産')), JSON.stringify(o.transcript));
+  assert.equal(o.transcript.filter((l) => l.message === CREDIT_REDACTED).length, 2);
+  assert.equal(o.redactForRecord(r1.reply), CREDIT_REDACTED);
+  // 省略しないテナント（BUYMO等＝ai_policy {}）は従来どおり
+  const plain = new ConversationOrchestrator({ ...ctx, aiPolicy: {} }, undefined, undefined);
+  script = [{ text: '自己破産のご経験があるとのこと、承知しました。' }];
+  await plain.handleUserUtteranceStream('実は自己破産していて', () => {});
+  assert.ok(plain.transcript.some((l) => l.message.includes('自己破産')));
+  assert.equal(plain.redactForRecord('自己破産'), '自己破産');
+});
+
+
 test('AI応対テスト：LLM が失敗したら、画面で分かる目印つきの簡易応答（OpenAI前提の文言は出さない）', async () => {
   const { tenantTestReply, NO_LLM_MARK, ctx } = await load();
   requests.length = 0;
