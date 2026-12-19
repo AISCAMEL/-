@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { buildReplyPrompt, buildSystemPrompt } from '../src/ai/prompts.js';
 import {
   parseAiPolicy, validateAiPolicy, assessmentRulesFor, notificationsOff, sttHintsFor,
@@ -11,6 +12,7 @@ import { isAssessmentTenant } from '../src/calendar/index.js';
 import { makeSchedulingRunner } from '../src/ai/schedulingTools.js';
 import {
   loadJson, seedToContext, seedToSql, evaluateReply, type TenantSeed, type EvalSuite,
+  SEED_SQL_VERSION, SEED_TENANT_COLUMNS, SEED_FAQ_COLUMNS,
 } from '../src/tenants/seedTenant.js';
 import type { TenantContext } from '../src/types.js';
 
@@ -208,6 +210,44 @@ test('登録SQL：重複防止・電話番号/ユーザーを作らない・秘�
   assert.ok(!/insert into phone_numbers|insert into app_users/i.test(sql));
   assert.ok(!/hooks\.slack\.com|sk-ant-|eyJ[A-Za-z0-9_-]{10,}/.test(sql));
   assert.ok(sql.includes('on conflict (id) do update'));
+  // tenant_settings は一意制約に頼らない（update → 無ければ insert）
+  assert.ok(!sql.includes('on conflict (tenant_id)'));
+  assert.ok(sql.includes(SEED_SQL_VERSION));
+});
+
+/** schema.sql の create table と ensureSchema の add column から、テーブルの列名を集める。 */
+function schemaColumns(table: string): Set<string> {
+  const cols = new Set<string>();
+  for (const f of ['db/schema.sql', '../db/schema.sql', 'src/db/index.ts']) {
+    const text = readFileSync(resolve(process.cwd(), f), 'utf8');
+    const m = text.match(new RegExp(`create table if not exists ${table} \\(([\\s\\S]*?)\\n\\);`));
+    if (m) for (const line of m[1].split('\n')) {
+      const c = line.trim().match(/^([a-z_]+)\s/);
+      if (c && !['unique', 'primary', 'constraint', 'check', 'foreign'].includes(c[1])) cols.add(c[1]);
+    }
+    for (const a of text.matchAll(new RegExp(`alter table ${table} add column if not exists ([a-z_]+)`, 'g'))) cols.add(a[1]);
+  }
+  return cols;
+}
+
+test('登録SQL：書き込む列が本番スキーマ（schema.sql・ensureSchema）に実在する', () => {
+  const sql = seedToSql(seed, 'db/tenants/carmel-demo.json');
+  const ts = schemaColumns('tenant_settings');
+  for (const c of Object.keys(seed.settings)) assert.ok(ts.has(c), `tenant_settings.${c}`);
+  // 本番の tenant_settings は 29 列（設定25列＋id/tenant_id/created_at/updated_at）
+  assert.equal(Object.keys(seed.settings).length + 4, 29);
+  // tenants へは、2つの schema.sql のどちらにもある最小限の列だけを書く
+  const tn = schemaColumns('tenants');
+  for (const c of SEED_TENANT_COLUMNS) assert.ok(tn.has(c), `tenants.${c}`);
+  const tenantsInsert = sql.match(/insert into tenants \(([^)]*)\)/)![1];
+  assert.equal(tenantsInsert, SEED_TENANT_COLUMNS.join(', '));
+  assert.ok(!/reception_types|ai_policy|ai_instructions|payment_status/.test(tenantsInsert));
+  const fq = schemaColumns('faqs');
+  for (const c of SEED_FAQ_COLUMNS) assert.ok(fq.has(c), `faqs.${c}`);
+  // 事前チェックは使う列を全部確かめる
+  for (const c of Object.keys(seed.settings)) assert.ok(sql.includes(`('tenant_settings', '${c}')`), c);
+  // ai_policy は本番コードが読む形式（validateAiPolicy が通る）
+  assert.equal(validateAiPolicy(seed.settings.ai_policy), null);
 });
 
 test(`評価ケースは ${suite.cases.length} 件（20件以上）で、必須の区分を網羅する`, () => {

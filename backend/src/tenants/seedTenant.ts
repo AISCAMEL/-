@@ -69,6 +69,14 @@ const lit = (v: unknown): string => {
 };
 const textArray = (a?: string[]) => (a && a.length ? `array[${a.map(lit).join(',')}]::text[]` : `'{}'::text[]`);
 
+/** SQL の版。生成物の先頭と最後の確認結果に出す（実行するファイルを取り違えないため）。 */
+export const SEED_SQL_VERSION = 'carmel-demo-sql v2';
+
+/** tenants へ書く列（本番に確実にある最小限。payment_status などは既定値に任せる）。 */
+export const SEED_TENANT_COLUMNS = ['id', 'company_name', 'industry', 'plan', 'status', 'memo'] as const;
+/** faqs へ書く列。 */
+export const SEED_FAQ_COLUMNS = ['tenant_id', 'question', 'answer', 'category', 'keywords', 'is_active', 'sort_order'] as const;
+
 /** 冪等な登録SQL。同名（match）のテナントが既にあれば何も作らない。電話番号・ユーザーは作らない。 */
 export function seedToSql(seed: TenantSeed, sourceFile: string): string {
   const id = seed.sql_fixed_id;
@@ -78,24 +86,55 @@ export function seedToSql(seed: TenantSeed, sourceFile: string): string {
   const cols = Object.keys(s);
   const settingsCols = cols.join(', ');
   const settingsVals = cols.map((c) => lit(s[c])).join(',\n    ');
-  const updates = cols.map((c) => `${c} = excluded.${c}`).join(',\n    ');
+  const updates = cols.map((c) => `${c} = ${lit(s[c])}`).join(',\n    ');
   const faqRows = seed.faqs.map((f, i) =>
     `    (${lit(f.question)}, ${lit(f.answer)}, ${lit(f.category ?? null)}, ${textArray(f.keywords)}, ${i + 1})`).join(',\n');
+  const need = (table: string, columns: readonly string[]) =>
+    columns.map((c) => `(${lit(table)}, ${lit(c)})`).join(', ');
+  const required = [
+    need('tenants', SEED_TENANT_COLUMNS),
+    need('tenant_settings', ['tenant_id', ...cols]),
+    need('faqs', SEED_FAQ_COLUMNS),
+    need('phone_numbers', ['tenant_id']),
+    need('app_users', ['tenant_id']),
+  ].join(',\n      ');
   return `-- =====================================================================
+-- ${SEED_SQL_VERSION}
 -- ${t.company_name} デモ（${t.status}）テナントの登録SQL — ${sourceFile} から生成（手で編集しない）
 -- 再生成: cd backend && npx tsx src/scripts/tenantSeed.ts emit-sql
 --
--- 冪等：
---   * 会社名に「${seed.match.company_name_contains}」を含むテナントが「別のID」で既にあれば、何も作らずに中断（重複防止）。
---   * 固定ID ${id} のテナントは on conflict で更新（設定はこのファイルの内容で上書き）。
---   * FAQ は質問文が同じものを更新、無いものだけ追加（このテナントの他のFAQは消さない）。
+-- 書き込む先（本番スキーマで確認済みの列だけ）：
+--   * tenants         : ${SEED_TENANT_COLUMNS.join(', ')}
+--   * tenant_settings : tenant_id, ${settingsCols}
+--   * faqs            : ${SEED_FAQ_COLUMNS.join(', ')}
+--   reception_types・ai_instructions・ai_policy などの応対設定は tenant_settings 側に入る（tenants には入れない）。
+--
+-- 安全策：
+--   * 書き込む前に、上の列が全部あるかを確かめる。足りなければ列名を示して中止する（何も書かない）。
+--   * 会社名に「${seed.match.company_name_contains}」を含むテナントが「別のID」で既にあれば中止する（重複防止）。
+--   * 全体が1つのトランザクション。途中で失敗したら何も残らない。
+-- 冪等：固定ID ${id} のテナントは更新、FAQ は同じ質問文を更新・無いものだけ追加（他のFAQは消さない）。
 -- 作らないもの：電話番号（phone_numbers）、ログインアカウント（app_users）、通知先、カレンダー連携。
--- 前提：schema.sql 適用済み。ai_policy 列はアプリ起動時（ensureSchema）にも追加されるが、ここでも足す。
 -- =====================================================================
 begin;
 
-alter table tenant_settings add column if not exists ai_policy jsonb not null default '{}'::jsonb;
+-- 1) 列の事前チェック（読み取りのみ）
+do $$
+declare missing text;
+begin
+  select string_agg(r.tbl || '.' || r.col, ', ' order by r.tbl, r.col) into missing
+    from (values
+      ${required}
+    ) as r(tbl, col)
+   where not exists (
+     select 1 from information_schema.columns c
+      where c.table_schema = 'public' and c.table_name = r.tbl and c.column_name = r.col);
+  if missing is not null then
+    raise exception '本番スキーマに無い列があるため中止しました（何も書き込んでいません）: %', missing;
+  end if;
+end $$;
 
+-- 2) 重複チェック
 do $$
 begin
   if exists (select 1 from tenants where company_name like ${lit(like)} and id <> ${lit(id)}::uuid) then
@@ -103,21 +142,25 @@ begin
   end if;
 end $$;
 
-insert into tenants (id, company_name, industry, plan, status, memo, payment_status)
-values (${lit(id)}, ${lit(t.company_name)}, ${lit(t.industry)}, ${lit(t.plan)}, ${lit(t.status)}, ${lit(t.memo ?? null)}, ${lit(t.payment_status ?? 'none')})
+-- 3) テナント
+insert into tenants (${SEED_TENANT_COLUMNS.join(', ')})
+values (${lit(id)}, ${lit(t.company_name)}, ${lit(t.industry)}, ${lit(t.plan)}, ${lit(t.status)}, ${lit(t.memo ?? null)})
 on conflict (id) do update set
     company_name = excluded.company_name, industry = excluded.industry, plan = excluded.plan,
     status = excluded.status, memo = excluded.memo;
 
+-- 4) 応対設定（あれば更新、無ければ追加。一意制約に頼らない）
+update tenant_settings set
+    ${updates}
+ where tenant_id = ${lit(id)};
+
 insert into tenant_settings (tenant_id, ${settingsCols})
-values (
+select
     ${lit(id)},
     ${settingsVals}
-)
-on conflict (tenant_id) do update set
-    ${updates};
+ where not exists (select 1 from tenant_settings where tenant_id = ${lit(id)});
 
--- FAQ：同じ質問文は更新、無いものだけ追加。
+-- 5) FAQ：同じ質問文は更新、無いものだけ追加。
 with v(question, answer, category, keywords, sort_order) as (
   values
 ${faqRows}
@@ -128,17 +171,19 @@ upd as (
     from v where f.tenant_id = ${lit(id)} and f.question = v.question
   returning f.question
 )
-insert into faqs (tenant_id, question, answer, category, keywords, is_active, sort_order)
+insert into faqs (${SEED_FAQ_COLUMNS.join(', ')})
 select ${lit(id)}, v.question, v.answer, v.category, v.keywords, true, v.sort_order
   from v where not exists (select 1 from faqs f where f.tenant_id = ${lit(id)} and f.question = v.question);
 
 commit;
 
--- 確認（件数だけ。電話番号・ユーザーが 0 であること）
-select t.id, t.company_name, t.status,
+-- 6) 確認（件数だけ。電話番号・ユーザーが 0、設定行が 1 であること）
+select ${lit(SEED_SQL_VERSION)} as sql_version, t.id, t.company_name, t.status,
        (select count(*) from faqs f where f.tenant_id = t.id and f.is_active) as faqs,
+       (select count(*) from tenant_settings x where x.tenant_id = t.id) as settings_rows,
        (select count(*) from phone_numbers p where p.tenant_id = t.id) as phone_numbers,
        (select count(*) from app_users u where u.tenant_id = t.id) as app_users,
+       s.reception_types,
        s.ai_policy
   from tenants t left join tenant_settings s on s.tenant_id = t.id
  where t.id = ${lit(id)};
