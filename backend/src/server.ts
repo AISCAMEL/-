@@ -50,6 +50,10 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     llm: llmEnabled ? 'enabled' : 'disabled (fallback mode)',
     llm_provider: llmProvider,
     llm_status: llmHealth(),
+    // 動いているコードの版（Render が設定する公開のコミットID先頭7桁。反映確認用）。
+    build: (process.env.RENDER_GIT_COMMIT ?? '').slice(0, 7) || null,
+    // AI応対テストが電話と同じ経路で返答する版か（反映確認用）。
+    ai_test_engine: 'phone_path',
   }));
 
   // Claude＋日程調整の疎通確認（?key=<DIAG_KEY>）。
