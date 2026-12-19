@@ -70,6 +70,7 @@ create table if not exists tenant_settings (
   sales_call_reply         text,
   online_booking_url       text,
   appraisal_form_url       text,
+  online_meeting_url       text,   -- オンライン査定の固定会議URL（Zoom/Meet）。Google Meet 自動発行が無いときに使う
   created_at               timestamptz not null default now(),
   updated_at               timestamptz not null default now()
 );

@@ -7,6 +7,7 @@ import { resolveTenantByPhone, createCall, saveTranscriptLine } from '../db/inde
 import { getTenantAiContext } from '../db/queries.js';
 import { getCampaignById, getTargetByPhone } from '../outbound/repo.js';
 import { logEvent as logWs } from '../diag.js';
+import { formatJpPhone } from '../ai/phoneJp.js';
 import type { TenantContext } from '../types.js';
 
 // Twilio Conversation Relay から届くメッセージ種別（主要なもの）。
@@ -100,7 +101,7 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
             from, to,
             startedAt: Date.now(),
             // 着信時は空き確認・仮予約ツールを有効化（DB上のtenantId/callIdを渡す）。
-            orchestrator: new ConversationOrchestrator(tenant, outbound, { tenantId, callId }),
+            orchestrator: new ConversationOrchestrator(tenant, outbound, { tenantId, callId, callerNumber: from }),
           });
           app.log.info({ callSid, from, to, tenant: tenant.companyName, outbound: Boolean(outbound) }, 'ws setup');
 
@@ -165,7 +166,7 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
             if (!session) return;
             logWs(`dtmf flush: ${digits.length}桁`);
             // キー入力された番号をAIに渡し、復唱確認させる。
-            const text = `（お客様が電話のキーで番号を入力されました）入力された番号は ${digits} です。3〜4桁ずつ区切って復唱し、お間違いないか確認してください。`;
+            const text = `（お客様が電話のキーで番号を入力されました）入力された番号は ${formatJpPhone(digits)} です。この区切りのまま1回だけ復唱し、お間違いないか確認してください。`;
             const result = await session.orchestrator.handleUserUtteranceStream(
               text, (tok) => send(socket, { type: 'text', token: tok, last: false }),
             );

@@ -69,6 +69,7 @@ export interface TenantContext {
   receptionTypes: string[];        // 予約/受付の対応タイプ（例：画像査定/オンライン査定）
   salesCallReply: string | null;   // 営業・勧誘電話への返し方（既定あり）
   onlineBookingUrl: string | null; // オンライン査定の予約ページ（Google予約リンク等）
+  appraisalFormUrl?: string | null; // ウェブ査定（ホームページの査定フォーム）のURL。24時間受付
   faqs: Faq[];
 }
 

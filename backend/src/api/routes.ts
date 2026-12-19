@@ -79,6 +79,10 @@ function validateSettingsPatch(patch: Record<string, unknown>): string | null {
   if (typeof slack === 'string' && slack.trim() && !/^https:\/\/hooks\.slack\.com\//.test(slack.trim())) {
     return 'Slack Webhook URL は https://hooks.slack.com/ で始まる必要があります。';
   }
+  const meeting = patch.online_meeting_url;
+  if (typeof meeting === 'string' && meeting.trim() && !/^https:\/\/\S+$/.test(meeting.trim())) {
+    return 'オンライン会議URL は https:// で始まるURLを入力してください（例: Zoom の個人ミーティングURL）。';
+  }
   return null;
 }
 

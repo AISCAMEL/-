@@ -2,8 +2,13 @@
 // 空き枠の確認(find_available_slots)と仮予約(book_appointment)を提供する。
 // 実データは Googleカレンダー＋内部予約（calendar/index.ts）から取得する。
 import type { ToolSpec, ToolRunner } from './llm.js';
-import { findSlots, book, calendarStatus, findAppointments, changeStatus, getAppointment, apptKind, typeBusinessHours } from '../calendar/index.js';
+import {
+  findSlots, book, calendarStatus, findAppointments, changeStatus, getAppointment, apptKind, typeBusinessHours,
+  onlineEndHHMM, ONLINE_START_HHMM,
+} from '../calendar/index.js';
 import { jstWallToDate, type Slot } from '../calendar/slots.js';
+import { getSettings } from '../db/queries.js';
+import { sendCustomerSms, type CustomerSmsResult } from '../notify/customerSms.js';
 import { logEvent } from '../diag.js';
 
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
@@ -49,7 +54,7 @@ export const schedulingTools: ToolSpec[] = [
     input_schema: {
       type: 'object',
       properties: {
-        type: { type: 'string', description: '査定種別：出張査定／オンライン査定／持込査定（来店）。種別で対応日・時間帯が変わるため必ず渡す。' },
+        type: { type: 'string', description: '査定種別：出張査定／オンライン査定／持込査定（来店）。種別で対応日・時間帯が変わるため必ず渡す。ウェブ査定は日時予約が不要なので使わない（send_link_sms を使う）。' },
         date: { type: 'string', description: '希望日 YYYY-MM-DD。無指定なら直近の空きを探す。' },
         preferred_time: { type: 'string', description: '希望時刻 HH:MM（任意）。近い枠を優先する。' },
       },
@@ -59,7 +64,8 @@ export const schedulingTools: ToolSpec[] = [
     name: 'book_appointment',
     description:
       'お客様と合意した日時で「仮予約」を取る。find_available_slots で提示した候補の中からお客様が選んだ枠にのみ使う。' +
-      '予約後は必ず口頭で日時・お名前を復唱して確認すること。',
+      'オンライン査定の場合は、予約できるとビデオ通話のURLをお客様の携帯へSMSで自動送信する（結果の meeting_url を見て伝え方を決める）。' +
+      '予約後は日時・お名前を1回だけ復唱すること。',
     input_schema: {
       type: 'object',
       properties: {
@@ -120,6 +126,22 @@ export const schedulingTools: ToolSpec[] = [
     },
   },
   {
+    name: 'send_link_sms',
+    description:
+      'お客様の携帯電話にSMSでURLを送る。kind=web_assessment：ウェブ査定（ホームページの査定フォーム。24時間受付・入力後に担当者が確認して返信）。' +
+      '夜などオンライン査定ができない時間の希望、まだ売るか迷っている・目安だけ知りたい方に使う。' +
+      'kind=online_booking_page：お客様がご自身で予約ページから日時を選びたい場合のみ。' +
+      '送る前に「こちらの携帯番号にショートメールでお送りしてよろしいですか」と同意を得ること。URLは電話口で読み上げない。',
+    input_schema: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['web_assessment', 'online_booking_page', 'meeting_url'], description: '送るURLの種類（meeting_url はこの通話で予約したオンライン査定の会議URLを、別の携帯番号へ送り直すとき）' },
+        phone: { type: 'string', description: '送信先の携帯番号（省略時は今おかけいただいている番号）' },
+      },
+      required: ['kind'],
+    },
+  },
+  {
     name: 'end_call',
     description:
       '通話を終了する。使う場面は1つだけ：お客様のご用件が全て済み、まとめ・確認・お見送りの挨拶（「本日はお電話ありがとうございました」等）まで述べた後。' +
@@ -137,14 +159,19 @@ export const schedulingTools: ToolSpec[] = [
 // 通話制御のシグナル（end_call で通話終了を要求する等）。orchestrator が各ターンで読み取る。
 export interface CallSignals { endCall: boolean; }
 
+// 通話の付帯情報（SMS送信先の既定＝発信者番号、SMSの差出人表記＝会社名）。
+export interface CallInfo { callerNumber?: string | null; companyName?: string | null; }
+
 /** tenant・通話に紐づくツール実行関数を作る。signals にend_call等の要求を書き込む。 */
-export function makeSchedulingRunner(tenantId: string, callId: string | null, signals?: CallSignals, assessment = true): ToolRunner {
-  const run = runnerImpl(tenantId, callId, signals, assessment);
+export function makeSchedulingRunner(
+  tenantId: string, callId: string | null, signals?: CallSignals, assessment = true, call: CallInfo = {},
+): ToolRunner {
+  const run = runnerImpl(tenantId, callId, signals, assessment, call);
   return async (name, input) => {
     const out = await run(name, input);
     try {
       const o = out as Record<string, unknown>;
-      const flag = ['booked', 'cancelled', 'rescheduled', 'found'].find((k) => k in o);
+      const flag = ['booked', 'cancelled', 'rescheduled', 'found', 'sent'].find((k) => k in o);
       const summary = flag ? `${flag}=${o[flag]}${o.reason ? ' reason=' + o.reason : ''}` : (o.slots ? `slots=${(o.slots as unknown[]).length}` : 'ok');
       logEvent(`tool ${name} -> ${summary}`);
     } catch { /* ignore */ }
@@ -152,7 +179,10 @@ export function makeSchedulingRunner(tenantId: string, callId: string | null, si
   };
 }
 
-function runnerImpl(tenantId: string, callId: string | null, signals?: CallSignals, assessment = true): ToolRunner {
+function runnerImpl(tenantId: string, callId: string | null, signals?: CallSignals, assessment = true, call: CallInfo = {}): ToolRunner {
+  const companyName = (call.companyName ?? '').trim() || '査定受付';
+  // この通話で直近に予約したオンライン査定（会議URLの送り直し用）。
+  let lastMeeting: { url: string | null; when: string } | null = null;
   return async (name, input) => {
     if (name === 'end_call') {
       if (signals) signals.endCall = true;
@@ -175,10 +205,38 @@ function runnerImpl(tenantId: string, callId: string | null, signals?: CallSigna
           out.push({ date: ymd, time: hhmmJst(s.start), label: labelJst(s.start) });
         }
       }
-      if (out.length === 0) {
-        return { slots: [], message: '直近に空き枠が見つかりませんでした。担当者から折り返し日程調整する案内をしてください。' };
+      const kind = assessment ? apptKind(input?.type) : null;
+      if (kind === 'web') {
+        return { slots: [], message: 'ウェブ査定は日時の予約が不要です（24時間受付のフォーム）。send_link_sms（kind=web_assessment）でフォームのURLをお送りしてください。' };
       }
-      return { slots: out };
+      const hoursNote = kind === 'online'
+        ? `オンライン査定は車がよく見える明るい時間帯のみ（${ONLINE_START_HHMM}〜${onlineEndHHMM(start)}）。夜のご希望はウェブ査定をご案内する。`
+        : kind === 'store' ? '持込査定（来店）は毎日10時〜18時。' : kind === 'visit' ? '出張査定はいわき市のみ・土日10時〜17時。' : undefined;
+      if (out.length === 0) {
+        return { slots: [], hours: hoursNote, message: '直近に空き枠が見つかりませんでした。担当者から折り返し日程調整する案内をしてください。' };
+      }
+      return hoursNote ? { slots: out, hours: hoursNote } : { slots: out };
+    }
+
+    if (name === 'send_link_sms' && input?.kind === 'meeting_url') {
+      if (!lastMeeting) return { sent: false, reason: 'no_meeting', message: 'この通話ではオンライン査定の予約がありません。先に book_appointment で予約してください。' };
+      const r = await sendCustomerSms('meeting_url', {
+        tenantId, callId, phone: input?.phone || call.callerNumber, companyName, url: lastMeeting.url, whenLabel: lastMeeting.when,
+      });
+      return { ...r, message: meetingGuidance(r) };
+    }
+
+    if (name === 'send_link_sms') {
+      const kind = input?.kind === 'online_booking_page' ? 'online_booking_page' : 'web_assessment';
+      let url: string | null = null;
+      try {
+        const st = await getSettings(tenantId);
+        url = kind === 'web_assessment' ? (st?.appraisal_form_url ?? null) : (st?.online_booking_url ?? null);
+      } catch { /* url null */ }
+      const r = await sendCustomerSms(kind, {
+        tenantId, callId, phone: input?.phone || call.callerNumber, companyName, url,
+      });
+      return { ...r, message: smsGuidance(kind, r) };
     }
 
     if (name === 'book_appointment') {
@@ -193,9 +251,12 @@ function runnerImpl(tenantId: string, callId: string | null, signals?: CallSigna
       if (assessment) {
         const apptType = String(input?.type ?? '出張査定');
         const kind = apptKind(apptType);
+        if (kind === 'web') {
+          return { booked: false, reason: 'no_booking_needed', message: 'ウェブ査定は日時の予約が不要です。send_link_sms（kind=web_assessment）でフォームのURLをお送りしてください。' };
+        }
         const WDKEY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
         const dow = new Date(`${date}T12:00:00+09:00`).getUTCDay();
-        const ranges = typeBusinessHours(kind)[WDKEY[dow]] ?? [];
+        const ranges = typeBusinessHours(kind, date)[WDKEY[dow]] ?? [];
         const [hh, mm] = time.split(':');
         const t2 = `${hh.padStart(2, '0')}:${mm}`;
         if (ranges.length === 0) {
@@ -205,7 +266,18 @@ function runnerImpl(tenantId: string, callId: string | null, signals?: CallSigna
           return { booked: false, reason: 'day_not_allowed', message: msg };
         }
         if (!ranges.some(([o, c]) => t2 >= o && t2 < c)) {
-          const label = kind === 'visit' ? '土日10時〜17時' : kind === 'store' ? '10時〜18時' : '';
+          if (kind === 'online') {
+            const end = onlineEndHHMM(date);
+            const night = t2 >= end;
+            return {
+              booked: false, reason: night ? 'too_dark' : 'time_not_allowed',
+              message: night
+                ? `オンライン査定は車がよく見える明るい時間帯のみです（${ONLINE_START_HHMM}〜${end}）。夜は暗くお車が見えないため承れません。`
+                  + '明るい時間帯の空き枠を提案するか、24時間受付のウェブ査定（send_link_sms, kind=web_assessment）をご案内してください。'
+                : `オンライン査定は${ONLINE_START_HHMM}〜${end}です。この時間内の空き枠をご提案ください。`,
+            };
+          }
+          const label = kind === 'visit' ? '土日10時〜17時' : '10時〜18時';
           return { booked: false, reason: 'time_not_allowed', message: `その時間は対応時間外です（${label}）。対応時間内の空き枠をご提案ください。` };
         }
       }
@@ -230,12 +302,22 @@ function runnerImpl(tenantId: string, callId: string | null, signals?: CallSigna
       if (!r.ok) {
         return { booked: false, reason: r.conflict ? 'conflict' : 'error', message: r.error ?? '予約できませんでした。別の候補を提案してください。' };
       }
-      return {
+      const when = labelJst(startD.toISOString());
+      const result: Record<string, unknown> = {
         booked: true,
-        when: labelJst(startD.toISOString()),
+        when,
         google_synced: Boolean(r.google_synced),
         note: '仮予約として登録しました。担当者が確認のうえ最終確定します。',
       };
+      // オンライン査定：決定したら、こちらからビデオ通話（Google Meet／Zoom）のURLをSMSで送る。
+      if (assessment && apptKind(apptTypeLabel) === 'online') {
+        lastMeeting = { url: r.meet_url ?? null, when };
+        const sms = await sendCustomerSms('meeting_url', {
+          tenantId, callId, phone: input?.phone || call.callerNumber, companyName, url: r.meet_url, whenLabel: when,
+        });
+        result.meeting_url = { ...sms, message: meetingGuidance(sms) };
+      }
+      return result;
     }
 
     if (name === 'find_appointment') {
@@ -320,4 +402,20 @@ async function resolveTarget(
   if (rows.length === 0) return { error: true, reason: 'not_found', message: '該当するご予約が見つかりませんでした。' };
   if (rows.length > 1) return { error: true, reason: 'multiple', candidates: rows.slice(0, 5).map(fmtAppt), message: 'ご予約が複数見つかりました。どちらか選んでいただいてください。' };
   return { appt: rows[0] };
+}
+
+// SMS送信結果に応じて、AIがお客様へどう伝えるかの指示。
+function smsGuidance(kind: 'web_assessment' | 'online_booking_page', r: CustomerSmsResult): string {
+  const what = kind === 'web_assessment' ? 'ウェブ査定フォームのURL' : '予約ページのURL';
+  if (r.sent) return `${what}を末尾${r.to_tail}の携帯にSMSでお送りしました、と伝える。URLは読み上げない。`;
+  if (r.reason === 'no_url') return `${what}が未登録のため送れません。「ホームページの査定フォームからお申し込みいただけます」と口頭で案内する（URLは読み上げない）。`;
+  if (r.reason === 'not_mobile' || r.reason === 'no_phone') return 'SMSは携帯電話にしか送れません。携帯番号を伺って phone に入れて再度送るか、ホームページのフォームからの申し込みを口頭で案内する。';
+  return '送信に失敗しました。「担当者から改めてご案内します」と伝える。';
+}
+
+function meetingGuidance(r: CustomerSmsResult): string {
+  if (r.sent) return `ビデオ通話のURLを末尾${r.to_tail}の携帯にSMSでお送りしました、当日はそのURLからご参加ください、と伝える。`;
+  if (r.reason === 'no_url') return '会議URLは担当者から後ほどSMSでお送りします、と伝える（URLはまだ発行されていない）。';
+  if (r.reason === 'not_mobile' || r.reason === 'no_phone') return 'URLをSMSで送るため携帯番号を伺い、send_link_sms（kind=meeting_url, phone）で送る。携帯が無い場合は「担当者から会議URLのご案内をいたします」と伝える。';
+  return '会議URLは担当者から改めてお送りします、と伝える。';
 }

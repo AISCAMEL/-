@@ -97,6 +97,7 @@ export const demoSettings = {
   sales_call_reply: '恐れ入りますが、営業・勧誘のお電話はお取り次ぎしておりません。ご用件があれば会社名とお名前を伺い、担当者より折り返しご連絡いたします。',
   online_booking_url: 'https://calendar.app.google/4aF7F5nWS77rmf3M7',
   appraisal_form_url: 'https://example.com/satei-form',
+  online_meeting_url: '',
 };
 
 export const demoPhoneNumbers = [

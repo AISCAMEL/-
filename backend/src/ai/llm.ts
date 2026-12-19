@@ -5,6 +5,7 @@ import {
   recordLlmFailure, recordLlmSuccess, isAuthBroken, setProviderConfigured,
   type LlmProviderName,
 } from './llmStatus.js';
+import { normalizeJpDigits, speakJpPhone } from './phoneJp.js';
 
 // 会話の頭脳。優先順位: Anthropic(Claude) > OpenAI/OpenRouter。
 // ANTHROPIC_API_KEY があれば Claude を使い、無ければ従来の OpenAI互換(OpenRouter等)にフォールバック。
@@ -282,28 +283,25 @@ export async function chatAgentStream(
 
 // 発話テキストの保険的サニタイズ：ツール名・内部識別子を含む文を除去する。
 // 本来は中間ターンを発話しないことで防げるが、最終ターンに内部用語が混じった場合の保険。
-// 数字→カタカナ（電話番号の読み上げ用）。TTSが数字を英語読みするのを防ぐ。
-const DIGIT_KANA: Record<string, string> = {
-  '0': 'ゼロ', '1': 'イチ', '2': 'ニー', '3': 'サン', '4': 'ヨン',
-  '5': 'ゴー', '6': 'ロク', '7': 'ナナ', '8': 'ハチ', '9': 'キュウ',
-};
-// 全角数字→半角。
-function toHalfWidthDigits(s: string): string {
-  return s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
-}
-// 電話番号らしい数字列（区切り含めて合計7桁以上）をカタカナ読みに変換する。
-// 時刻・日付・金額（2桁程度、または「年/月/日/時/分/円」等が続くもの）は対象外。
-function speakPhoneNumbers(text: string): string {
-  // 数字と一般的な区切り（-, ー, 空白, 中黒, 括弧）からなる連続トークンを抽出。
-  const token = /[0-9０-９][0-9０-９\-－−ー ・()（）]*[0-9０-９]/g;
+
+// 電話番号らしい数字列（区切り含めて合計7桁以上）を、区切りごとに間を取るカタカナ読みに変換する。
+// 携帯は 3-4-4、固定電話は市外局番の桁数に合わせて区切る（phoneJp.ts）。グループ間は読点「、」で
+// 区切り、TTSに間を取らせる（例「ゼロハチゼロ、イチロクナナヨン、キュウヨンキュウニー」）。
+// 時刻・日付・金額（「年/月/日/時/分/円」等が続くもの、7桁未満）は対象外。
+export function speakPhoneNumbers(text: string): string {
+  // 数字と一般的な区切り（-, ー, 空白, 中黒, 括弧, 読点）からなる連続トークンを抽出。
+  // 読点を含めるのは、AIが「080、1674、9492」と区切って書いた場合も1つの番号として扱うため。
+  const token = /[0-9０-９][0-9０-９\-－−ー ・()（）、,，]*[0-9０-９]/g;
   // 直後にこれらが続く数字は金額・数量・日時なので電話番号ではない＝変換しない。
   const counter = /^(円|万|億|千|年|月|日|時|分|秒|歳|才|番|号|台|件|人|点|個|キロ|km|kg|cc|cm|m|℃|度|%|％|丁目|番地)/;
   return text.replace(token, (m, offset: number, full: string) => {
     const after = full.slice(offset + m.length);
     if (counter.test(after)) return m; // 金額・数量・日時はそのまま
-    const digits = toHalfWidthDigits(m).replace(/[^0-9]/g, '');
+    const digits = normalizeJpDigits(m);
     if (digits.length < 7) return m; // 短い数字（時刻・金額等）はそのまま
-    return digits.split('').map((d) => DIGIT_KANA[d] ?? d).join('・');
+    // 元の区切りでのグループ（番号として判定できない場合はこの区切りを保つ）
+    const original = m.split(/[^0-9０-９]+/).map(normalizeJpDigits).filter(Boolean);
+    return speakJpPhone(digits, original);
   });
 }
 

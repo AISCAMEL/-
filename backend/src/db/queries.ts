@@ -378,6 +378,7 @@ const SETTING_FIELDS = [
   'slack_webhook_url', 'notify_on_call_end', 'notify_on_callback', 'notify_on_transfer', 'fallback_message',
   'google_calendar_id', 'google_refresh_token', 'appointment_duration_min',
   'ai_instructions', 'reception_types', 'sales_call_reply', 'online_booking_url', 'appraisal_form_url',
+  'online_meeting_url',
 ] as const;
 
 export async function updateSettings(tenantId: string, patch: Record<string, unknown>) {
@@ -431,6 +432,7 @@ export async function getTenantAiContext(tenantId: string): Promise<TenantContex
     receptionTypes: parseReceptionTypes(s?.reception_types),
     salesCallReply: s?.sales_call_reply ?? null,
     onlineBookingUrl: s?.online_booking_url ?? null,
+    appraisalFormUrl: s?.appraisal_form_url ?? null,
     faqs: (faqRows ?? []).filter((f: any) => f.is_active !== false)
       .map((f: any) => ({ question: f.question, answer: f.answer, category: f.category ?? null })),
   };

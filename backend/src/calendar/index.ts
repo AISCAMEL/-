@@ -21,22 +21,43 @@ function hoursOf(settings: any): Record<string, [string, string][]> {
 }
 
 // 査定種別の区分。
-export type ApptKind = 'visit' | 'online' | 'store';
+//  visit=出張査定 / online=オンライン査定(ビデオ通話) / store=持込査定(来店)
+//  web=ウェブ査定（ホームページのフォームに入力→後で担当者が返信。日時予約は不要・24時間受付）
+export type ApptKind = 'visit' | 'online' | 'store' | 'web';
 export function apptKind(type?: string | null): ApptKind {
   const t = String(type ?? '');
-  if (/オンライン|online|ビデオ|web|ウェブ/i.test(t)) return 'online';
+  if (/ウェブ査定|web査定|WEB査定|フォーム|画像査定|写真査定/i.test(t)) return 'web';
+  if (/オンライン|online|ビデオ|zoom|meet|web会議|ウェブ会議/i.test(t)) return 'online';
   if (/出張/.test(t)) return 'visit';
   return 'store'; // 持込/来店/その他
 }
 
-// 種類別の対応日・時間帯（曜日→[開始,終了]）。
+// オンライン査定（ビデオ通話で車を見ながら行う）は、車がはっきり見える明るい時間帯のみ。
+// 開始は店舗の開店（10:00）から、終了は日没に合わせて月ごとに設定（福島・いわき周辺の日没を目安）。
+// この時間以降（夜）の希望は、24時間受付の「ウェブ査定（フォーム）」へご案内する。
+export const ONLINE_START_HHMM = '10:00';
+const ONLINE_END_BY_MONTH: Record<number, string> = {
+  1: '16:00', 2: '16:30', 3: '17:00', 4: '17:30', 5: '18:00', 6: '18:00',
+  7: '18:00', 8: '18:00', 9: '17:00', 10: '16:30', 11: '16:00', 12: '16:00',
+};
+/** その日（YYYY-MM-DD, JST）のオンライン査定の終了時刻（この時刻までに査定が終わる枠のみ）。 */
+export function onlineEndHHMM(dateYmd?: string | null): string {
+  const m = dateYmd && /^\d{4}-(\d{2})-\d{2}$/.test(dateYmd)
+    ? Number(dateYmd.slice(5, 7))
+    : Number(new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' }).slice(5, 7));
+  return ONLINE_END_BY_MONTH[m] ?? '17:00';
+}
+
+// 種類別の対応日・時間帯（曜日→[開始,終了]）。dateYmd はオンライン査定の季節判定に使う。
 //  出張査定：いわき市のみ・土日のみ・10:00-17:00
-//  来店(持込)：毎日・10:00-18:00
-//  オンライン：毎日・24時間
-export function typeBusinessHours(kind: ApptKind): Record<string, [string, string][]> {
+//  持込査定(来店)：毎日・10:00-18:00
+//  オンライン査定：毎日・10:00〜日没目安（月により16:00〜18:00）
+//  ウェブ査定：日時予約なし（空なし）
+export function typeBusinessHours(kind: ApptKind, dateYmd?: string | null): Record<string, [string, string][]> {
   const every = (r: [string, string][]) => ({ mon: r, tue: r, wed: r, thu: r, fri: r, sat: r, sun: r });
   if (kind === 'visit') return { sat: [['10:00', '17:00']], sun: [['10:00', '17:00']] };
-  if (kind === 'online') return every([['00:00', '23:45']]);
+  if (kind === 'online') return every([[ONLINE_START_HHMM, onlineEndHHMM(dateYmd)]]);
+  if (kind === 'web') return {};
   return every([['10:00', '18:00']]); // store/来店
 }
 
@@ -90,7 +111,7 @@ export async function findSlots(tenantId: string, dateYmd: string, durationMin?:
   // 査定業種のみ、type 指定時に種類別の対応時間（出張=土日10-17 等・休業日無視）を使う。
   // それ以外の業種は通常の営業時間＋休業日で枠を計算する（買取特有の条件を出さない）。
   const useTypeHours = Boolean(type) && assessment;
-  const hours = useTypeHours ? typeBusinessHours(apptKind(type)) : hoursOf(settings);
+  const hours = useTypeHours ? typeBusinessHours(apptKind(type), dateYmd) : hoursOf(settings);
   const holiday = useTypeHours ? undefined : settings?.holiday_settings;
   return availableSlots(dateYmd, hours, holiday, busy, duration);
 }
@@ -117,8 +138,8 @@ export async function book(tenantId: string, input: AppointmentInput): Promise<B
 
   const settings = await getSettings(tenantId);
   const conn = googleConnFromSettings(settings);
-  // 「オンライン」を含むタイプはビデオ査定 → Google Meet を自動発行
-  const wantsMeet = /オンライン|online|ビデオ|web|ウェブ/i.test(input.type ?? '');
+  // オンライン査定（ビデオ通話）→ Google Meet を自動発行
+  const wantsMeet = apptKind(input.type) === 'online';
   let googleEventId: string | null = null;
   let meetUrl: string | null = null;
   if (conn) {
@@ -128,6 +149,12 @@ export async function book(tenantId: string, input: AppointmentInput): Promise<B
       startIso: input.start_at, endIso: input.end_at, withMeet: wantsMeet,
     });
     if (created) { googleEventId = created.eventId; meetUrl = created.meetUrl; }
+  }
+  // Google Meet を発行できなかった（カレンダー未連携等）オンライン査定は、
+  // テナント設定の固定会議URL（Zoom/Meet の常設ルーム等）を使う。
+  if (wantsMeet && !meetUrl) {
+    const fixed = String(settings?.online_meeting_url ?? '').trim();
+    if (/^https:\/\//.test(fixed)) meetUrl = fixed;
   }
   const appointment = await createAppointment(tenantId, { ...input, google_event_id: googleEventId, meet_url: meetUrl });
   return { ok: true, appointment, google_synced: Boolean(googleEventId), meet_url: meetUrl };

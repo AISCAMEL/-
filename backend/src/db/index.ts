@@ -29,6 +29,9 @@ export async function ensureSchema(): Promise<void> {
   if (!pool) return;
   const stmts = [
     `alter table tenant_settings add column if not exists mail_from text`,
+    `alter table tenant_settings add column if not exists appraisal_form_url text`,
+    // オンライン査定の固定会議URL（Zoom/Meet の常設ルーム）。Google Meet を自動発行できないときに使う。
+    `alter table tenant_settings add column if not exists online_meeting_url text`,
   ];
   for (const sql of stmts) {
     try { await pool.query(sql); }
@@ -45,7 +48,8 @@ export async function resolveTenantByPhone(toNumber: string): Promise<TenantCont
             s.human_transfer_enabled, s.transfer_phone_number, s.fallback_message,
             s.notification_email, s.mail_from, s.slack_webhook_url,
             s.notify_on_call_end, s.notify_on_callback, s.notify_on_transfer,
-            s.ai_instructions, s.reception_types, s.sales_call_reply, s.online_booking_url
+            s.ai_instructions, s.reception_types, s.sales_call_reply, s.online_booking_url,
+            s.appraisal_form_url
        from phone_numbers p
        join tenants t        on t.id = p.tenant_id
        left join tenant_settings s on s.tenant_id = t.id
@@ -83,6 +87,7 @@ export async function resolveTenantByPhone(toNumber: string): Promise<TenantCont
       : (Array.isArray(r.reception_types) ? r.reception_types : []),
     salesCallReply: r.sales_call_reply ?? null,
     onlineBookingUrl: r.online_booking_url ?? null,
+    appraisalFormUrl: r.appraisal_form_url ?? null,
     faqs,
   };
 }

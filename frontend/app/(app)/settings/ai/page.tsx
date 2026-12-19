@@ -25,6 +25,7 @@ export default function AiSettingsPage() {
         ai_instructions: s.ai_instructions ?? '', reception_types: s.reception_types ?? '',
         sales_call_reply: s.sales_call_reply ?? '', online_booking_url: s.online_booking_url ?? '',
         appraisal_form_url: s.appraisal_form_url ?? '',
+        online_meeting_url: s.online_meeting_url ?? '',
       });
       setMsg('保存しました。');
     } catch (err: any) {
@@ -98,6 +99,16 @@ export default function AiSettingsPage() {
                 placeholder="https://calendar.app.google/xxxxxxxx"
               />
               <p className="mt-1 text-xs text-gray-500">オンライン対応を希望されたお客様にだけ、このGoogle予約ページを案内します（Googleが日時枠とMeetを自動発行）。</p>
+            </div>
+
+            <div className="mt-4">
+              <Text
+                label="オンライン査定の会議URL（Zoom/Meetの常設ルーム・任意）"
+                value={s.online_meeting_url ?? ''}
+                onChange={(v) => field('online_meeting_url', v)}
+                placeholder="https://us02web.zoom.us/j/xxxxxxxxxx"
+              />
+              <p className="mt-1 text-xs text-gray-500">電話でオンライン査定の日時が決まると、ビデオ通話のURLをお客様の携帯にSMSで自動送信します。Googleカレンダー連携時は予約ごとにGoogle Meetを自動発行し、そちらを優先します。未連携のときはここに登録したURLを送ります（どちらも無い場合は担当者から送付）。</p>
             </div>
 
             <div className="mt-4">

@@ -30,7 +30,7 @@ export class ConversationOrchestrator {
   constructor(
     private readonly ctx: TenantContext,
     private readonly outbound?: { purpose: string; goal: string },
-    private readonly runtime?: { tenantId: string; callId: string | null },
+    private readonly runtime?: { tenantId: string; callId: string | null; callerNumber?: string | null },
   ) {}
 
   private systemPrompt(): string {
@@ -44,7 +44,7 @@ export class ConversationOrchestrator {
   private replyPrompt(): string {
     return this.outbound
       ? buildOutboundSystemPrompt(this.ctx, this.outbound.purpose, this.outbound.goal)
-      : buildReplyPrompt(this.ctx);
+      : buildReplyPrompt(this.ctx, { callerNumber: this.runtime?.callerNumber ?? null });
   }
 
   /**
@@ -71,7 +71,9 @@ export class ConversationOrchestrator {
       if (tid) {
         const signals = { endCall: false };
         const assessment = isAssessmentTenant(this.ctx.industry, this.ctx.receptionTypes);
-        const runner = makeSchedulingRunner(tid, this.runtime?.callId ?? null, signals, assessment);
+        const runner = makeSchedulingRunner(tid, this.runtime?.callId ?? null, signals, assessment, {
+          callerNumber: this.runtime?.callerNumber ?? null, companyName: this.ctx.companyName,
+        });
         reply = await chatAgentStream(messages, schedulingTools, runner, onDelta);
         if (signals.endCall) this.endCallRequested = true;
       } else {
