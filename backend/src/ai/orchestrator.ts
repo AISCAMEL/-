@@ -22,6 +22,8 @@ export class ConversationOrchestrator {
   private extracted: ExtractedFields = { ...EMPTY_EXTRACTED };
   private lastResult: AiTurnResult | null = null;
   private endCallRequested = false; // end_call ツールで通話終了が要求されたか
+  // 縮退（AI応答不可）モードで応答した回数。同じ案内を繰り返さず、折り返し案内で自然に終えるために使う。
+  private degradedTurns = 0;
 
   // outbound を渡すと「電話をかける側」のプロンプトに切り替わる。
   // runtime にDB上のtenantId/callIdを渡すと、着信時にスケジューリング用ツールを有効化する。
@@ -82,12 +84,16 @@ export class ConversationOrchestrator {
     }
 
     if (!reply || !reply.trim()) {
-      const fb = this.fallback(text);
+      // AI応答が得られなかった（APIキー無効・障害・未設定）。同じ定型文を繰り返さず、
+      // 1回目は謝罪＋お名前とご用件の確認、2回目で折り返しをお約束して通話を終える。
+      const fb = this.degradedTurn();
       reply = fb.reply;
       onDelta(reply);
       this.lastResult = fb;
+      this.history.push({ speaker: 'ai', message: reply });
+      if (fb.should_end_call) this.endCallRequested = true;
+      return { reply, should_transfer: false, should_end_call: fb.should_end_call };
     }
-
     this.history.push({ speaker: 'ai', message: reply });
     // 軽量な転送判定（実発話の転送はMVP未実装のため、基本は折り返し運用＝自動切断しない）。
     const wantsHuman = /担当者と|担当の方|人と話|責任者|オペレーター|クレーム/.test(text);
@@ -113,6 +119,11 @@ export class ConversationOrchestrator {
 
   get latest(): AiTurnResult | null {
     return this.lastResult;
+  }
+
+  /** この通話でAI応答が使えず縮退応答（折り返し案内）をしたか。通話後の通知・要約で使う。 */
+  get degraded(): boolean {
+    return this.degradedTurns > 0;
   }
 
   /** ユーザ発話を受けて AI のターン結果を返す。履歴も内部に蓄積する。 */
@@ -154,10 +165,41 @@ export class ConversationOrchestrator {
         should_transfer: true, should_end_call: false, next_action: '担当者へ転送', confidence: 0.5,
       };
     }
+    return this.degradedTurn();
+  }
+
+  /**
+   * AIが応答できないときの会話（縮退モード）。無限ループさせず最大2ターンで締める。
+   * 実転送は未実装（転送＝切断になる）ため、案内は「担当者から折り返し」に統一する。
+   *  1回目: 謝罪 → お名前とご用件を伺う
+   *  2回目以降: 折り返しをお約束 → 通話終了（should_end_call）
+   * 締めの文言はテナント設定の「フォールバック文」(fallback_message) があればそれを使う。
+   */
+  private degradedTurn(): AiTurnResult {
+    this.degradedTurns++;
+    const base = {
+      intent: 'callback' as const, extracted: this.extracted, should_transfer: false,
+      next_action: '担当者から折り返し連絡（AI応答不可のため）', confidence: 0.1,
+    };
+    if (this.outbound) {
+      // 発信（こちらから架電）の場合は、改めて連絡する旨を伝えて終える。
+      return {
+        ...base, state: 'closing' as const, should_end_call: true,
+        reply: '申し訳ございません。ただいまシステムの都合でご案内ができないため、改めてご連絡いたします。失礼いたします。',
+      };
+    }
+    if (this.degradedTurns === 1) {
+      return {
+        ...base, state: 'callback_collect_name' as const, should_end_call: false,
+        reply: '申し訳ございません。ただいまシステムの都合で、詳しいご案内ができない状態です。'
+          + '担当者から折り返しお電話いたしますので、お名前とご用件を簡単にお話しください。',
+      };
+    }
+    const custom = (this.ctx.fallbackMessage ?? '').trim();
     return {
-      reply: 'ご用件をお伺いします。ご予約、お問い合わせ、折り返しのご希望など、ご用件をお話しください。',
-      intent: 'other', state: 'initial', extracted: this.extracted,
-      should_transfer: false, should_end_call: false, next_action: null, confidence: 0.2,
+      ...base, state: 'closing' as const, should_end_call: true,
+      reply: custom || 'ありがとうございます。承知いたしました。担当者より、おかけいただいたお電話番号へ'
+        + '折り返しご連絡いたします。お電話ありがとうございました。失礼いたします。',
     };
   }
 }

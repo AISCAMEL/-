@@ -5,6 +5,16 @@ export interface SlackNotificationInput {
   fromNumber: string;
   summary: CallSummary;
   statusLabel: string;
+  // 通話の付帯情報（通話終了通知で使用。再通知など無い場合は省略可）
+  call?: {
+    toNumber?: string;
+    startedAt?: Date;
+    durationSec?: number;
+    callSid?: string;
+    aiSummary?: boolean;   // false = AI要約に失敗し、文字起こしからの簡易要約
+    aiDegraded?: boolean;  // true = 通話中にAIが応答できず、折り返し案内で終話
+    note?: string;         // その他の注記
+  };
 }
 
 export type SlackResult = { ok: boolean; error?: string };
@@ -44,7 +54,7 @@ async function postToSlack(webhookUrl: string, payload: unknown): Promise<SlackR
   }
 }
 
-function buildBlocks({ fromNumber, summary, statusLabel }: SlackNotificationInput) {
+export function buildBlocks({ fromNumber, summary, statusLabel, call }: SlackNotificationInput) {
   const v = (x: string | null) => x ?? '—';
   const fields = [
     ['顧客名', v(summary.customer_name)],
@@ -54,17 +64,40 @@ function buildBlocks({ fromNumber, summary, statusLabel }: SlackNotificationInpu
     ['希望日時', v(summary.requested_datetime)],
     ['対応結果', statusLabel],
   ];
+  if (call?.toNumber) fields.push(['着信先番号', call.toNumber]);
+  if (call?.startedAt) fields.push(['着信時刻(JST)', formatJst(call.startedAt)]);
+  if (typeof call?.durationSec === 'number') fields.push(['通話時間', formatDuration(call.durationSec)]);
+
+  const warnings: string[] = [];
+  if (call?.aiDegraded) warnings.push('⚠️ 通話中にAIが応答できず、折り返し案内で終話しました（LLMのAPIキー・障害を確認してください）。');
+  if (call?.aiSummary === false) warnings.push('⚠️ AI要約を生成できなかったため、お客様の発話を抜粋しています。');
+  if (call?.note) warnings.push(`⚠️ ${call.note}`);
+
   return [
     { type: 'header', text: { type: 'plain_text', text: '📞 新しい電話受付がありました', emoji: true } },
     {
       type: 'section',
       fields: fields.map(([k, val]) => ({ type: 'mrkdwn', text: `*${k}*\n${val}` })),
     },
-    { type: 'section', text: { type: 'mrkdwn', text: `*通話要約*\n${summary.summary || '—'}` } },
+    ...(warnings.length ? [{ type: 'section', text: { type: 'mrkdwn', text: warnings.join('\n') } }] : []),
+    { type: 'section', text: { type: 'mrkdwn', text: `*通話要約*\n${truncate(summary.summary || '—', 2800)}` } },
     ...(summary.next_action
       ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: `🔸 次の対応: ${summary.next_action}` }] }]
       : []),
+    ...(call?.callSid
+      ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: `CallSid: \`${call.callSid}\`` }] }]
+      : []),
   ];
+}
+
+function formatDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  return s >= 60 ? `${Math.floor(s / 60)}分${s % 60}秒` : `${s}秒`;
+}
+
+// Slack の section text 上限(3000字)を超えないように切り詰める。
+function truncate(s: string, max: number): string {
+  return s.length > max ? s.slice(0, max) + '…' : s;
 }
 
 // ---------------------------------------------------------------------------
@@ -119,23 +152,29 @@ export function buildIncomingBlocks(input: IncomingCallSlackInput) {
 
 // --- 同一CallSidの重複通知防止（Twilioのwebhook再送対策） ---
 // 単一プロセス前提のインメモリ（sessionStore と同じ前提）。再起動を跨いだ重複は防げない。
-const INCOMING_DEDUP_TTL_MS = 10 * 60 * 1000;
-const INCOMING_DEDUP_MAX = 5000;
-const notifiedIncoming = new Map<string, number>();
+const DEDUP_TTL_MS = 10 * 60 * 1000;
+const DEDUP_MAX = 5000;
+const claimed = new Map<string, number>();
 
 /**
- * この CallSid の着信通知を今送ってよいかを判定し、送ってよければ記録する。
- * 同じ CallSid で TTL 内に再度呼ばれたら false を返す。CallSid が空なら常に true。
+ * 「この種類(kind)の通知を、この CallSid について今送ってよいか」を判定し、よければ記録する。
+ * 同じ kind+CallSid で TTL 内に再度呼ばれたら false。CallSid が空なら常に true。
  */
-export function claimIncomingNotification(callSid: string, now: number = Date.now()): boolean {
+export function claimNotificationOnce(kind: string, callSid: string, now: number = Date.now()): boolean {
   if (!callSid) return true;
-  for (const [sid, at] of notifiedIncoming) {
-    if (now - at < INCOMING_DEDUP_TTL_MS && notifiedIncoming.size <= INCOMING_DEDUP_MAX) break;
-    notifiedIncoming.delete(sid);  // 古い順に掃除（Map は挿入順）
+  const key = `${kind}:${callSid}`;
+  for (const [k, at] of claimed) {
+    if (now - at < DEDUP_TTL_MS && claimed.size <= DEDUP_MAX) break;
+    claimed.delete(k);  // 古い順に掃除（Map は挿入順）
   }
-  const prev = notifiedIncoming.get(callSid);
-  if (prev !== undefined && now - prev < INCOMING_DEDUP_TTL_MS) return false;
-  notifiedIncoming.delete(callSid);
-  notifiedIncoming.set(callSid, now);
+  const prev = claimed.get(key);
+  if (prev !== undefined && now - prev < DEDUP_TTL_MS) return false;
+  claimed.delete(key);
+  claimed.set(key, now);
   return true;
+}
+
+/** 着信通知用（同一CallSidの着信通知は1回だけ）。 */
+export function claimIncomingNotification(callSid: string, now: number = Date.now()): boolean {
+  return claimNotificationOnce('incoming', callSid, now);
 }

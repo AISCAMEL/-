@@ -5,7 +5,8 @@ import cors from '@fastify/cors';
 import { pathToFileURL } from 'node:url';
 import { config } from './config.js';
 import { dbEnabled, ensureSchema } from './db/index.js';
-import { llmEnabled, llmProvider } from './ai/llm.js';
+import { llmEnabled, llmProvider, verifyLlmCredentials } from './ai/llm.js';
+import { llmHealth } from './ai/llmStatus.js';
 import { registerTwilioRoutes } from './twilio/routes.js';
 import { registerConversationWs } from './ws/conversation.js';
 import { registerApiRoutes } from './api/routes.js';
@@ -39,11 +40,15 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(formbody);
   await app.register(websocket);
 
+  // ok はプロセスの死活（Render のヘルスチェック用）。LLMの不調では false にしない
+  // （false/非200にするとデプロイ失敗・再起動ループになるため）。LLMの状態は llm_status で確認する。
+  //   llm_status.<provider>.status: ok | unverified | auth_error（APIキー無効） | failed
   app.get('/health', async () => ({
     ok: true,
     db: dbEnabled ? 'connected' : 'disabled (demo mode)',
     llm: llmEnabled ? 'enabled' : 'disabled (fallback mode)',
     llm_provider: llmProvider,
+    llm_status: llmHealth(),
   }));
 
   // Claude＋日程調整の疎通確認（安全版・?key=diag2026）。
@@ -193,6 +198,11 @@ async function main() {
       `AIオペレーター24 backend listening on :${config.port} ` +
       `(db=${dbEnabled ? 'on' : 'off'}, llm=${llmEnabled ? 'on' : 'off'})`,
     );
+    if (!llmEnabled) {
+      app.log.warn('[llm] ANTHROPIC_API_KEY / OPENAI_API_KEY が未設定です。通話中のAI応答は使えません（折り返し案内で終話します）。');
+    }
+    // APIキーの有効性を起動時に確認（モデル一覧の取得のみ＝トークン消費なし）。起動は止めない。
+    void verifyLlmCredentials((m) => app.log.info(m)).catch(() => {});
   } catch (err) {
     app.log.error(err);
     process.exit(1);

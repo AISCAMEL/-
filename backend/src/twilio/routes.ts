@@ -3,11 +3,13 @@ import { config } from '../config.js';
 import { verifyTwilioSignature } from './signature.js';
 import { getSession, deleteSession } from './sessionStore.js';
 import { resolveTenantByPhone, finalizeCall, recordNotification, recordUsage } from '../db/index.js';
-import { summarizeCall } from '../ai/summarize.js';
+import { summarizeCallDetailed, fallbackSummary } from '../ai/summarize.js';
 import { sendCallNotification } from '../notify/email.js';
 import {
   sendSlackNotification, sendIncomingCallSlackNotification, resolveSlackWebhookUrl, claimIncomingNotification,
+  claimNotificationOnce,
 } from '../notify/slack.js';
+import type { CallSummary, TenantContext } from '../types.js';
 import { billableMinutes, aiCostJpy, transferAddCostJpy } from '../billing/rates.js';
 import { getCallerRule } from '../db/queries.js';
 import { getCampaignById } from '../outbound/repo.js';
@@ -166,88 +168,163 @@ export async function registerTwilioRoutes(app: FastifyInstance): Promise<void> 
 
     const callSid = body.CallSid ?? '';
     // 非同期で後処理（応答はすぐ返して Twilio をブロックしない）。
-    finalizeAndNotify(app, callSid).catch((err) =>
-      app.log.error({ err, callSid }, 'finalizeAndNotify failed'));
+    // Twilio の再送で同じ CallSid が来ても、通話後処理・通知は1回だけ。
+    if (claimNotificationOnce('call-ended', callSid)) {
+      finalizeAndNotify(app, callSid, { from: body.From ?? '', to: body.To ?? '' }).catch((err) =>
+        app.log.error({ err: String(err), callSid }, 'finalizeAndNotify failed'));
+    } else {
+      logEvent(`connect-ended duplicate ignored sid=${callSid.slice(0, 12)}`);
+    }
 
     reply.header('Content-Type', 'text/xml');
     return reply.send('<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>');
   });
 }
 
-// 通話後処理: 要約→calls更新→メール通知→通知ログ。
-async function finalizeAndNotify(app: FastifyInstance, callSid: string): Promise<void> {
+// 通話後処理: 要約→calls更新→通知(Slack/メール)→通知ログ。
+// 方針：各ステップを個別に try/catch し、どこが失敗しても通知まで必ず到達させる。
+//   - 要約(LLM)が失敗 → 文字起こしからの簡易要約で通知（「AI要約なし」と明記）
+//   - セッションが無い（会話サーバー未接続・再起動）→ Twilio から届いた番号だけで最低限の通知
+async function finalizeAndNotify(
+  app: FastifyInstance, callSid: string, fromTwilio: { from: string; to: string },
+): Promise<void> {
   const session = getSession(callSid);
   if (!session) {
     app.log.warn({ callSid }, 'no session for connect-ended');
+    await notifyWithoutSession(app, callSid, fromTwilio).catch((err) =>
+      app.log.error({ err: String(err), callSid }, 'notifyWithoutSession failed'));
     return;
   }
 
-  const lines = session.orchestrator.transcript;
-  const durationSec = Math.round((Date.now() - session.startedAt) / 1000);
-  const summary = await summarizeCall(lines);
+  try {
+    const lines = session.orchestrator.transcript;
+    const durationSec = Math.round((Date.now() - session.startedAt) / 1000);
+    const degraded = session.orchestrator.degraded;
 
-  const last = session.orchestrator.latest;
-  const statusLabel = last?.should_transfer
-    ? '担当者転送'
-    : summary.callback_requested
-      ? '折り返し希望'
-      : 'AI対応完了';
+    // --- 要約（失敗しても例外にせず簡易要約へ） ---
+    let summary: CallSummary;
+    let aiSummary = false;
+    try {
+      const r = await summarizeCallDetailed(lines, { degraded });
+      summary = r.summary; aiSummary = r.aiGenerated;
+    } catch (err) {
+      app.log.error({ err: String(err), callSid }, 'summarizeCall failed -> fallback summary');
+      summary = fallbackSummary(lines, degraded);
+    }
+    if (!aiSummary) logEvent(`call-ended summary FALLBACK (AI要約なし) sid=${callSid.slice(0, 12)}`);
 
-  if (session.callId) {
-    await finalizeCall(session.callId, session.tenantId, summary, durationSec).catch((err) =>
-      app.log.error({ err }, 'finalizeCall failed'));
+    const last = session.orchestrator.latest;
+    const statusLabel = degraded
+      ? '折り返し希望（AI応答不可）'
+      : last?.should_transfer
+        ? '担当者転送'
+        : summary.callback_requested
+          ? '折り返し希望'
+          : 'AI対応完了';
 
-    // 利用量・原価を台帳(usage_records)に記録。
-    const minutes = billableMinutes(durationSec);
-    if (minutes > 0) {
-      await recordUsage({
-        tenantId: session.tenantId, callId: session.callId, usageType: 'ai_minutes',
-        quantity: minutes, unit: 'minute', costAmount: aiCostJpy(minutes),
-        metadata: { duration_sec: durationSec },
-      }).catch((err) => app.log.error({ err }, 'recordUsage(ai) failed'));
+    // --- DB更新・利用量記録（失敗しても通知は続行） ---
+    if (session.callId) {
+      await finalizeCall(session.callId, session.tenantId, summary, durationSec).catch((err) =>
+        app.log.error({ err: String(err) }, 'finalizeCall failed'));
 
-      if (last?.should_transfer) {
+      // 利用量・原価を台帳(usage_records)に記録。
+      const minutes = billableMinutes(durationSec);
+      if (minutes > 0) {
         await recordUsage({
-          tenantId: session.tenantId, callId: session.callId, usageType: 'transfer_minutes',
-          quantity: minutes, unit: 'minute', costAmount: transferAddCostJpy(minutes),
-          metadata: { note: 'transfer outbound leg (estimated, mobile)' },
-        }).catch((err) => app.log.error({ err }, 'recordUsage(transfer) failed'));
+          tenantId: session.tenantId, callId: session.callId, usageType: 'ai_minutes',
+          quantity: minutes, unit: 'minute', costAmount: aiCostJpy(minutes),
+          metadata: { duration_sec: durationSec },
+        }).catch((err) => app.log.error({ err: String(err) }, 'recordUsage(ai) failed'));
+
+        if (last?.should_transfer) {
+          await recordUsage({
+            tenantId: session.tenantId, callId: session.callId, usageType: 'transfer_minutes',
+            quantity: minutes, unit: 'minute', costAmount: transferAddCostJpy(minutes),
+            metadata: { note: 'transfer outbound leg (estimated, mobile)' },
+          }).catch((err) => app.log.error({ err: String(err) }, 'recordUsage(transfer) failed'));
+        }
       }
     }
+
+    // テナント設定（着信先番号から解決）。通知の宛先・ON/OFFフラグを参照。
+    const tenant = await resolveTenantByPhone(session.to).catch(() => null);
+
+    // 通知すべきイベントか判定（通話終了 / 折り返し / 転送）。
+    // AI要約の失敗・通話中のAI応答不可は異常なので、ON/OFF設定にかかわらず必ず通知する（握り潰さない）。
+    const shouldNotify = !tenant
+      || !aiSummary || degraded
+      || (tenant.notifyOnCallEnd)
+      || (tenant.notifyOnCallback && summary.callback_requested)
+      || (tenant.notifyOnTransfer && Boolean(last?.should_transfer));
+
+    if (shouldNotify) {
+      const callInfo = {
+        toNumber: session.to, startedAt: new Date(session.startedAt), durationSec, callSid,
+        aiSummary, aiDegraded: degraded,
+      };
+      await notifySlackCallEnded(app, tenant, session.tenantId, session.callId,
+        { fromNumber: session.from, summary, statusLabel, call: callInfo });
+      await notifyEmailCallEnded(app, tenant, session.tenantId, session.callId,
+        { fromNumber: session.from, summary, statusLabel });
+    }
+  } finally {
+    deleteSession(callSid);
   }
+}
 
-  // テナント設定（着信先番号から解決）。通知の宛先・ON/OFFフラグを参照。
-  const tenant = await resolveTenantByPhone(session.to).catch(() => null);
-
-  // 通知すべきイベントか判定（通話終了 / 折り返し / 転送）。
-  const shouldNotify = !tenant
-    || (tenant.notifyOnCallEnd)
-    || (tenant.notifyOnCallback && summary.callback_requested)
-    || (tenant.notifyOnTransfer && Boolean(last?.should_transfer));
-
-  if (shouldNotify) {
-    // --- メール通知 ---
-    const dest = tenant?.notificationEmail ?? 'owner@example.com';
-    const mail = await sendCallNotification(dest, { fromNumber: session.from, summary, statusLabel }, tenant?.mailFrom ?? undefined);
+// --- Slack通知（テナント設定 → 環境変数 SLACK_WEBHOOK_URL の順で宛先解決。どちらも無ければ送らない） ---
+async function notifySlackCallEnded(
+  app: FastifyInstance, tenant: TenantContext | null, tenantId: string, callId: string | null,
+  input: Parameters<typeof sendSlackNotification>[1],
+): Promise<void> {
+  const slackUrl = resolveSlackWebhookUrl(tenant?.slackWebhookUrl);
+  if (!slackUrl) return;
+  try {
+    const slack = await sendSlackNotification(slackUrl, input);
+    logEvent(`call-ended slack ${slack.ok ? 'SENT' : 'FAILED'} sid=${(input.call?.callSid ?? '').slice(0, 12)}`);
+    if (!slack.ok) app.log.warn({ error: slack.error }, 'call-ended slack notify failed');
     await recordNotification({
-      tenantId: session.tenantId, callId: session.callId, type: 'email', destination: dest,
+      tenantId, callId, type: 'slack', destination: 'slack',
+      status: slack.ok ? 'sent' : 'failed', subject: null, payload: input.summary, error: slack.error ?? null,
+    }).catch((err) => app.log.error({ err: String(err) }, 'recordNotification(slack) failed'));
+  } catch (err) {
+    app.log.error({ err: String(err) }, 'call-ended slack notify threw');
+  }
+}
+
+// --- メール通知 ---
+async function notifyEmailCallEnded(
+  app: FastifyInstance, tenant: TenantContext | null, tenantId: string, callId: string | null,
+  input: Parameters<typeof sendCallNotification>[1],
+): Promise<void> {
+  const dest = tenant?.notificationEmail ?? 'owner@example.com';
+  try {
+    const mail = await sendCallNotification(dest, input, tenant?.mailFrom ?? undefined);
+    await recordNotification({
+      tenantId, callId, type: 'email', destination: dest,
       status: mail.ok ? 'sent' : 'failed',
       subject: '【AIオペレーター24】新しい電話受付がありました',
-      payload: summary, error: mail.error ?? null,
-    }).catch((err) => app.log.error({ err }, 'recordNotification(email) failed'));
-
-    // --- Slack通知（テナント設定 → 環境変数 SLACK_WEBHOOK_URL の順で宛先解決。どちらも無ければ送らない） ---
-    const slackUrl = resolveSlackWebhookUrl(tenant?.slackWebhookUrl);
-    if (slackUrl) {
-      const slack = await sendSlackNotification(slackUrl, { fromNumber: session.from, summary, statusLabel });
-      await recordNotification({
-        tenantId: session.tenantId, callId: session.callId, type: 'slack', destination: 'slack',
-        status: slack.ok ? 'sent' : 'failed', subject: null, payload: summary, error: slack.error ?? null,
-      }).catch((err) => app.log.error({ err }, 'recordNotification(slack) failed'));
-    }
+      payload: input.summary, error: mail.error ?? null,
+    }).catch((err) => app.log.error({ err: String(err) }, 'recordNotification(email) failed'));
+  } catch (err) {
+    app.log.error({ err: String(err) }, 'call-ended email notify threw');
   }
+}
 
-  deleteSession(callSid);
+// 会話セッションが無い通話の終了（会話サーバーに接続されなかった・途中で再起動した等）。
+// 文字起こしは無いが、着信があった事実だけは Slack に残す。
+async function notifyWithoutSession(
+  app: FastifyInstance, callSid: string, fromTwilio: { from: string; to: string },
+): Promise<void> {
+  const tenant = fromTwilio.to ? await resolveTenantByPhone(fromTwilio.to).catch(() => null) : null;
+  const summary = fallbackSummary([], false);
+  await notifySlackCallEnded(app, tenant, tenant?.tenantId ?? config.demoTenantId, null, {
+    fromNumber: fromTwilio.from, summary, statusLabel: '記録なし',
+    call: {
+      toNumber: fromTwilio.to, callSid, aiSummary: false,
+      note: '会話の記録がありません（AI会話サーバーに接続できなかった、または通話中にサーバーが再起動した可能性）。',
+    },
+  });
 }
 
 // 着信の瞬間通知。incoming-call から await せずに呼ぶ。

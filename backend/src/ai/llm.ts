@@ -1,6 +1,10 @@
 import OpenAI from 'openai';
 import Anthropic from '@anthropic-ai/sdk';
 import { config } from '../config.js';
+import {
+  recordLlmFailure, recordLlmSuccess, isAuthBroken, setProviderConfigured,
+  type LlmProviderName,
+} from './llmStatus.js';
 
 // 会話の頭脳。優先順位: Anthropic(Claude) > OpenAI/OpenRouter。
 // ANTHROPIC_API_KEY があれば Claude を使い、無ければ従来の OpenAI互換(OpenRouter等)にフォールバック。
@@ -22,6 +26,41 @@ const openai = config.openai.apiKey
 export const llmEnabled = Boolean(anthropic || openai);
 // いまどのLLMを会話の頭脳に使っているか（/healthで確認できるように公開）。
 export const llmProvider = anthropic ? 'anthropic' : openai ? 'openai' : 'none';
+setProviderConfigured('anthropic', Boolean(anthropic));
+setProviderConfigured('openai', Boolean(openai));
+
+// 認証エラー（キー無効）を検知したプロバイダは一定時間使わない（毎ターン失敗→応答遅延を防ぐ）。
+// Anthropic が使えない間は、OpenAI/OpenRouter が設定されていればそちらに切り替える。
+function anthropicUsable(): boolean { return Boolean(anthropic) && !isAuthBroken('anthropic'); }
+function openaiUsable(): boolean { return Boolean(openai) && !isAuthBroken('openai'); }
+
+/**
+ * 起動時のAPIキー検証。モデル一覧の取得のみ（トークンを消費しない＝課金なし）。
+ * 結果は llmStatus に記録され /health と起動ログで確認できる。秘密値は出さない。
+ */
+export async function verifyLlmCredentials(log: (msg: string) => void = console.log): Promise<void> {
+  const check = async (p: LlmProviderName, fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+      recordLlmSuccess(p);
+      log(`[llm] ${p} APIキー検証OK`);
+    } catch (err) {
+      const f = recordLlmFailure(p, err, '起動時のAPIキー検証');
+      log(`[llm] ${p} APIキー検証NG（kind=${f.kind} status=${f.status ?? '-'}）` +
+        (f.kind === 'auth' ? ' → 通話中のAI応答は使えません。有効なキーへの差し替えが必要です。' : ''));
+    }
+  };
+  if (config.anthropic.apiKey && !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(config.anthropic.apiKey)) {
+    log('[llm] 警告: ANTHROPIC_API_KEY の形式が想定（sk-ant-…）と異なります。値を確認してください。');
+  }
+  if (anthropic) {
+    await check('anthropic', () => anthropic.models.list({ limit: 1 }, { timeout: 10_000, maxRetries: 0 }));
+  }
+  // OpenRouter 等の互換APIはモデル一覧が認証不要なことがあり検証にならないため、本家OpenAIのみ検証。
+  if (openai && !config.openai.baseUrl) {
+    await check('openai', () => openai.models.list({ timeout: 10_000, maxRetries: 0 }));
+  }
+}
 
 interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -58,13 +97,18 @@ async function claudeComplete(messages: ChatMessage[], maxTokens: number): Promi
     res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('');
   try {
     const res = await anthropic.messages.create({ ...base, thinking: { type: 'disabled' } });
+    recordLlmSuccess('anthropic');
     return extractText(res);
-  } catch {
+  } catch (err1) {
+    // thinking:disabled 非対応モデル(400)のときだけ thinking 無しで再試行。認証エラー等は再試行しない。
+    const f = recordLlmFailure('anthropic', err1, 'claudeComplete');
+    if (f.kind !== 'bad_request') return null;
     try {
       const res = await anthropic.messages.create({ ...base });
+      recordLlmSuccess('anthropic');
       return extractText(res);
     } catch (err) {
-      console.error('[llm] claudeComplete failed:', err);
+      recordLlmFailure('anthropic', err, 'claudeComplete(retry)');
       return null;
     }
   }
@@ -89,14 +133,20 @@ async function claudeStream(
     return full;
   };
   try {
-    return await run({ thinking: { type: 'disabled' } });
+    const out = await run({ thinking: { type: 'disabled' } });
+    recordLlmSuccess('anthropic');
+    return out;
   } catch (err) {
+    const f = recordLlmFailure('anthropic', err, emitted ? 'claudeStream(途中で失敗)' : 'claudeStream');
     // 途中まで喋ってしまっていたら、二重発話を避けるため再試行しない。
-    if (emitted) { console.error('[llm] claudeStream partial then failed:', err); return null; }
+    // thinking:disabled 非対応モデル(400)以外（認証エラー等）は再試行しても直らないので再試行しない。
+    if (emitted || f.kind !== 'bad_request') return null;
     try {
-      return await run({});
+      const out = await run({});
+      recordLlmSuccess('anthropic');
+      return out;
     } catch (err2) {
-      console.error('[llm] claudeStream failed:', err2);
+      recordLlmFailure('anthropic', err2, 'claudeStream(retry)');
       return null;
     }
   }
@@ -111,11 +161,16 @@ export async function chatTextStream(
   onDelta: (text: string) => void,
   maxTokens = 220,
 ): Promise<string | null> {
-  if (anthropic) return claudeStream(messages, maxTokens, onDelta);
+  if (anthropicUsable()) {
+    let emitted = false;
+    const r = await claudeStream(messages, maxTokens, (t) => { emitted = true; onDelta(t); });
+    // 失敗しても何も喋っていなければ、OpenAI/OpenRouter が使えるならそちらで返答する。
+    if (r !== null || emitted || !openaiUsable()) return r;
+  }
   // OpenAI/OpenRouter フォールバック（ストリーミング）。
-  if (!openai) return null;
+  if (!openaiUsable()) return null;
   try {
-    const stream = await openai.chat.completions.create({
+    const stream = await openai!.chat.completions.create({
       model: config.openai.model,
       messages,
       temperature: 0.5,
@@ -127,9 +182,10 @@ export async function chatTextStream(
       const t = chunk.choices[0]?.delta?.content ?? '';
       if (t) { full += t; onDelta(t); }
     }
+    recordLlmSuccess('openai');
     return full || null;
   } catch (err) {
-    console.error('[llm] chatTextStream failed:', err);
+    recordLlmFailure('openai', err, 'chatTextStream');
     return null;
   }
 }
@@ -156,7 +212,7 @@ export async function chatAgentStream(
   onDelta: (t: string) => void,
   maxTokens = 400,
 ): Promise<string | null> {
-  if (!anthropic) return chatTextStream(messages, onDelta, maxTokens);
+  if (!anthropicUsable()) return chatTextStream(messages, onDelta, maxTokens);
   const { system, convo } = splitForClaude(messages);
   const msgs: Anthropic.MessageParam[] = convo.map((m) => ({ role: m.role, content: m.content }));
   let finalText = '';
@@ -167,7 +223,7 @@ export async function chatAgentStream(
     // 発話しない。各ターンのテキストはいったんバッファし、ツール要求が無い「最終ターン」のテキスト
     // だけをサニタイズして発話する。中間は固定の「少々お待ちください」だけを一度流す。
     for (let step = 0; step < 4; step++) {
-      const stream = anthropic.messages.stream({
+      const stream = anthropic!.messages.stream({
         model: config.anthropic.model,
         max_tokens: maxTokens,
         system,
@@ -213,10 +269,12 @@ export async function chatAgentStream(
       }
       msgs.push({ role: 'user', content: results });
     }
+    recordLlmSuccess('anthropic');
     return finalText || null;
   } catch (err) {
-    console.error('[llm] chatAgentStream failed:', err);
-    // まだ発話していなければ、ツール無しで素直に返答を試みる。
+    recordLlmFailure('anthropic', err, 'chatAgentStream');
+    // まだ発話していなければ、ツール無しで素直に返答を試みる
+    // （認証エラー時は Anthropic を飛ばし、OpenAI/OpenRouter があればそちらで返答）。
     if (!spokeFiller && !finalText) return chatTextStream(messages, onDelta, maxTokens);
     return finalText || null;
   }
@@ -273,40 +331,44 @@ function sanitizeSpeech(text: string): string {
  */
 export async function chatJson<T>(messages: ChatMessage[], model?: string): Promise<T | null> {
   // --- Claude 優先 ---
-  if (anthropic) {
+  if (anthropicUsable()) {
     const msgs: ChatMessage[] = [
       ...messages,
       { role: 'system', content: '出力は必ず有効なJSONオブジェクトのみ。前後に説明文やコードブロック(```)を付けない。' },
     ];
     const text = await claudeComplete(msgs, 1024);
-    return text ? parseJsonLoose<T>(text) : null;
+    if (text) return parseJsonLoose<T>(text);
+    if (!openaiUsable()) return null; // Claude失敗時、OpenAI系があればそちらで再試行
   }
   // --- OpenAI/OpenRouter フォールバック ---
-  if (!openai) return null;
+  if (!openaiUsable()) return null;
+  const oa = openai!;
   const useModel = model ?? config.openai.model;
   try {
-    const res = await openai.chat.completions.create({
+    const res = await oa.chat.completions.create({
       model: useModel,
       messages,
       temperature: 0.3,
       response_format: { type: 'json_object' },
     });
     const text = res.choices[0]?.message?.content;
+    recordLlmSuccess('openai');
     if (!text) return null;
     return parseJsonLoose<T>(text);
   } catch (err) {
+    const f = recordLlmFailure('openai', err, 'chatJson');
+    if (f.kind === 'auth') return null; // キー無効は再試行しても直らない
     // 一部のOpenRouter無料モデル等は JSON モード(response_format)に非対応。
     // その場合は response_format なしで再試行し、本文からJSONを抽出する。
     try {
-      const res = await openai.chat.completions.create({
+      const res = await oa.chat.completions.create({
         model: useModel,
         messages: [...messages, { role: 'system', content: '出力は必ず有効なJSONオブジェクトのみ。前後に説明文やコードブロックを付けない。' }],
         temperature: 0.3,
       });
       const text = res.choices[0]?.message?.content;
-      if (text) { const v = parseJsonLoose<T>(text); if (v) return v; }
-    } catch { /* fallthrough */ }
-    console.error('[llm] chatJson failed:', err);
+      if (text) { const v = parseJsonLoose<T>(text); if (v) { recordLlmSuccess('openai'); return v; } }
+    } catch (err2) { recordLlmFailure('openai', err2, 'chatJson(retry)'); }
     return null;
   }
 }
@@ -321,20 +383,22 @@ function parseJsonLoose<T>(text: string): T | null {
 
 /** プレーンテキスト応答を返すチャット補完（チャットボット用）。未設定/失敗時は null。 */
 export async function chatText(messages: ChatMessage[], model?: string): Promise<string | null> {
-  if (anthropic) {
-    return claudeComplete(messages, 512);
+  if (anthropicUsable()) {
+    const text = await claudeComplete(messages, 512);
+    if (text !== null || !openaiUsable()) return text;
   }
-  if (!openai) return null;
+  if (!openaiUsable()) return null;
   try {
-    const res = await openai.chat.completions.create({
+    const res = await openai!.chat.completions.create({
       model: model ?? config.openai.model,
       messages,
       temperature: 0.5,
       max_tokens: 400,
     });
+    recordLlmSuccess('openai');
     return res.choices[0]?.message?.content ?? null;
   } catch (err) {
-    console.error('[llm] chatText failed:', err);
+    recordLlmFailure('openai', err, 'chatText');
     return null;
   }
 }

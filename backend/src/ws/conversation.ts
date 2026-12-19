@@ -144,8 +144,10 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
           } else if (result.should_end_call) {
             // 通話終了（営業お断り後／用件完了の締め後）。締めの発話が切れないよう
             // 少し待ってから end を送る。
-            logWs('end_call requested -> ending after farewell');
-            setTimeout(() => send(socket, { type: 'end' }), 3500);
+            // 締めの文の長さに応じて待つ（日本語TTSはおよそ7〜8文字/秒）。
+            const waitMs = farewellWaitMs(result.reply);
+            logWs(`end_call requested -> ending after farewell (${waitMs}ms)`);
+            setTimeout(() => send(socket, { type: 'end' }), waitMs);
           }
           break;
         }
@@ -194,6 +196,11 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
       app.log.info({ callSid }, 'ws closed');
     });
   });
+}
+
+// 締めの発話を読み終えるまでの待ち時間（最短3.5秒・最長12秒）。
+export function farewellWaitMs(reply: string): number {
+  return Math.min(12_000, Math.max(3_500, (reply ?? '').length * 140));
 }
 
 function send(socket: WebSocket, payload: unknown): void {
