@@ -165,7 +165,12 @@ export interface CallInfo {
   // true: 予約・変更・キャンセル・SMSを実行せず「希望として承り、担当者が折り返して確定」にする
   // （営業時間が未確認のテナント・デモ運用。tenant_settings.ai_policy.booking='request_only'）。
   requestOnly?: boolean;
+  // true: 管理画面の「AI応対テスト」。読み取り（空き枠・予約照会）は実際に行うが、
+  // 書き込み（予約・変更・キャンセル）とSMS送信は行わない。
+  dryRun?: boolean;
 }
+
+export const DRY_RUN_NOTE = '（AI応対テストのため、実際には登録・送信していません）';
 
 export const REQUEST_ONLY_MESSAGE =
   'この店舗は電話で日時を確定しません。ご希望の日時・ご用件・お名前・ご連絡先を「ご希望」として承り、' +
@@ -205,6 +210,16 @@ function runnerImpl(tenantId: string, callId: string | null, signals?: CallSigna
       if (name === 'cancel_appointment') return { cancelled: false, request_only: true, message: 'キャンセルのご希望として承り、担当者が確認のうえ折り返しご連絡すると伝えてください。' };
       if (name === 'find_appointment') return { found: false, request_only: true, message: 'ご予約の照会は担当者が確認のうえ折り返しご連絡すると伝えてください。' };
       if (name === 'send_link_sms') return { sent: false, request_only: true, message: 'この店舗ではSMSでのご案内は行っていません。担当者から折り返しご案内すると伝えてください。' };
+    }
+    if (call.dryRun) {
+      // テスト画面：書き込み系は実行せず、本番と同じ流れで会話を続けられる結果を返す。
+      if (name === 'book_appointment') {
+        return { booked: true, test_mode: true, when: `${input?.date ?? ''} ${input?.time ?? ''}`.trim(),
+          note: `仮予約として登録しました。担当者が確認のうえ最終確定します。${DRY_RUN_NOTE}` };
+      }
+      if (name === 'reschedule_appointment') return { rescheduled: true, test_mode: true, note: DRY_RUN_NOTE };
+      if (name === 'cancel_appointment') return { cancelled: true, test_mode: true, note: DRY_RUN_NOTE };
+      if (name === 'send_link_sms') return { sent: true, test_mode: true, note: DRY_RUN_NOTE };
     }
     if (name === 'find_available_slots') {
       const start = typeof input?.date === 'string' && input.date ? input.date : ymdPlusDays(todayYmdJst(), 1);

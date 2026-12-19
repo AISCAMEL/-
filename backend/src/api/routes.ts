@@ -502,7 +502,7 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     if (!message) return reply.code(400).send({ error: 'message required' });
     const ctx = await q.getTenantAiContext(p.tenantId);
     const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
-    const result = await tenantTestReply(ctx, history, message);
+    const result = await tenantTestReply(ctx, history, message, p.tenantId);
     return result;
   });
 
@@ -980,7 +980,7 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     if (!message) return reply.code(400).send({ error: 'message required' });
     const ctx = await q.getTenantAiContext(id);
     const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
-    return tenantTestReply(ctx, history, message);
+    return tenantTestReply(ctx, history, message, id);
   });
   // 分離確認用：そのテナントの件数だけ返す（中身・個人情報は返さない）。
   app.get('/api/admin/tenants/:id/isolation', { preHandler: requireSuperAdmin }, async (req, reply) => {

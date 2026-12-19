@@ -33,8 +33,23 @@ export class ConversationOrchestrator {
   constructor(
     private readonly ctx: TenantContext,
     private readonly outbound?: { purpose: string; goal: string },
-    private readonly runtime?: { tenantId: string; callId: string | null; callerNumber?: string | null },
+    private readonly runtime?: {
+      tenantId: string; callId: string | null; callerNumber?: string | null;
+      // 管理画面の「AI応対テスト」。電話と同じ経路で返答し、予約・SMSなどの書き込みだけ行わない。
+      testMode?: boolean;
+    },
   ) {}
+
+  /** AI応対テスト用：画面側で保持している会話履歴を入れる（電話では使わない）。 */
+  seedHistory(lines: TranscriptLine[]): void {
+    this.history.push(...lines);
+  }
+
+  // 直近のターンがAI応答を得られず縮退応答になったか（AI応対テストで「LLM未使用」を示すため）。
+  private lastDegraded = false;
+  get lastTurnDegraded(): boolean {
+    return this.lastDegraded;
+  }
 
   private systemPrompt(): string {
     return this.outbound
@@ -59,6 +74,7 @@ export class ConversationOrchestrator {
     onDelta: (t: string) => void,
   ): Promise<{ reply: string; should_transfer: boolean; should_end_call: boolean }> {
     this.history.push({ speaker: 'customer', message: text });
+    this.lastDegraded = false;
 
     let reply: string | null = null;
     // reply_guard のテナントは、文単位で検査してから読み上げに流す（無効なら素通し）。
@@ -79,6 +95,7 @@ export class ConversationOrchestrator {
         const runner = makeSchedulingRunner(tid, this.runtime?.callId ?? null, signals, assessment, {
           callerNumber: this.runtime?.callerNumber ?? null, companyName: this.ctx.companyName,
           requestOnly: this.ctx.aiPolicy?.booking === 'request_only',
+          dryRun: Boolean(this.runtime?.testMode),
         });
         reply = await chatAgentStream(messages, schedulingTools, runner, guarded.push);
         if (signals.endCall) this.endCallRequested = true;
@@ -99,6 +116,7 @@ export class ConversationOrchestrator {
       // AI応答が得られなかった（APIキー無効・障害・未設定）。同じ定型文を繰り返さず、
       // 1回目は謝罪＋お名前とご用件の確認、2回目で折り返しをお約束して通話を終える。
       const fb = this.degradedTurn();
+      this.lastDegraded = true;
       reply = fb.reply;
       onDelta(reply);
       this.lastResult = fb;
