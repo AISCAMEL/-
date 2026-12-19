@@ -1,12 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.js';
+import { accessKeyMatches } from '../util/accessKey.js';
 import {
   USD_JPY, COST_USD_PER_MIN, billableMinutes, aiCostJpy, transferAddCostJpy, planDef,
 } from './rates.js';
 import { getUsageSummary } from '../db/queries.js';
 
 // 閲覧キー。当社(アイズ)用＝原価・利益も見える。クライアント用＝売価のみ。
-function adminKey(): string { return process.env.COST_VIEW_KEY ?? config.twilio.staffPin ?? 'diag2026'; }
+// 未設定（空）のときは誰も admin 表示にならない（以前は空のキーで admin 表示になり得た）。
+function adminKey(): string { return (process.env.COST_VIEW_KEY ?? '').trim() || config.twilio.staffPin; }
 function clientKey(): string | null { return process.env.CLIENT_VIEW_KEY ?? null; }
 
 // 音声合成(ElevenLabs)・音声認識(STT)の概算原価（USD/分）。環境変数で調整可。
@@ -39,7 +41,8 @@ export async function registerCostRoutes(app: FastifyInstance): Promise<void> {
     const q = (req.query ?? {}) as Record<string, string>;
     const key = String(q.key ?? '');
     const ck = clientKey();
-    const view: 'admin' | 'client' | null = key === adminKey() ? 'admin' : (ck && key === ck ? 'client' : null);
+    const view: 'admin' | 'client' | null = accessKeyMatches(key, adminKey(), 4) ? 'admin'
+      : (accessKeyMatches(key, ck, 4) ? 'client' : null);
     if (!view) return reply.code(401).send({ ok: false, message: 'キーが違います。' });
 
     const tenantId = config.demoTenantId;

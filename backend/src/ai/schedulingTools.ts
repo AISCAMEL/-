@@ -160,7 +160,16 @@ export const schedulingTools: ToolSpec[] = [
 export interface CallSignals { endCall: boolean; }
 
 // 通話の付帯情報（SMS送信先の既定＝発信者番号、SMSの差出人表記＝会社名）。
-export interface CallInfo { callerNumber?: string | null; companyName?: string | null; }
+export interface CallInfo {
+  callerNumber?: string | null; companyName?: string | null;
+  // true: 予約・変更・キャンセル・SMSを実行せず「希望として承り、担当者が折り返して確定」にする
+  // （営業時間が未確認のテナント・デモ運用。tenant_settings.ai_policy.booking='request_only'）。
+  requestOnly?: boolean;
+}
+
+export const REQUEST_ONLY_MESSAGE =
+  'この店舗は電話で日時を確定しません。ご希望の日時・ご用件・お名前・ご連絡先を「ご希望」として承り、' +
+  '「担当者が確認のうえ折り返しご連絡いたします」と伝えてください。空いている・承りました・確定しました、とは言わないこと。';
 
 /** tenant・通話に紐づくツール実行関数を作る。signals にend_call等の要求を書き込む。 */
 export function makeSchedulingRunner(
@@ -187,6 +196,15 @@ function runnerImpl(tenantId: string, callId: string | null, signals?: CallSigna
     if (name === 'end_call') {
       if (signals) signals.endCall = true;
       return { ended: true };
+    }
+    if (call.requestOnly) {
+      // 予約系・SMS系のツールは実行しない（DB・カレンダー・SMSに一切書かない）。
+      if (name === 'find_available_slots') return { slots: [], request_only: true, message: REQUEST_ONLY_MESSAGE };
+      if (name === 'book_appointment') return { booked: false, request_only: true, message: REQUEST_ONLY_MESSAGE };
+      if (name === 'reschedule_appointment') return { rescheduled: false, request_only: true, message: REQUEST_ONLY_MESSAGE };
+      if (name === 'cancel_appointment') return { cancelled: false, request_only: true, message: 'キャンセルのご希望として承り、担当者が確認のうえ折り返しご連絡すると伝えてください。' };
+      if (name === 'find_appointment') return { found: false, request_only: true, message: 'ご予約の照会は担当者が確認のうえ折り返しご連絡すると伝えてください。' };
+      if (name === 'send_link_sms') return { sent: false, request_only: true, message: 'この店舗ではSMSでのご案内は行っていません。担当者から折り返しご案内すると伝えてください。' };
     }
     if (name === 'find_available_slots') {
       const start = typeof input?.date === 'string' && input.date ? input.date : ymdPlusDays(todayYmdJst(), 1);

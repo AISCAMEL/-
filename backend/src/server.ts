@@ -4,6 +4,7 @@ import websocket from '@fastify/websocket';
 import cors from '@fastify/cors';
 import { pathToFileURL } from 'node:url';
 import { config } from './config.js';
+import { accessKeyMatches } from './util/accessKey.js';
 import { dbEnabled, ensureSchema } from './db/index.js';
 import { llmEnabled, llmProvider, verifyLlmCredentials } from './ai/llm.js';
 import { llmHealth } from './ai/llmStatus.js';
@@ -51,10 +52,13 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     llm_status: llmHealth(),
   }));
 
-  // Claude＋日程調整の疎通確認（安全版・?key=diag2026）。
-  // 秘密情報は一切返さない：成功可否・ツール呼び出し有無・返答文のみ。
-  app.get('/api/debug/scheduling', async (req) => {
-    if ((req.query as any)?.key !== 'diag2026') return { ok: false, error: 'forbidden' };
+  // Claude＋日程調整の疎通確認（?key=<DIAG_KEY>）。
+  // 合言葉は環境変数 DIAG_KEY（16文字以上）でだけ設定する。未設定なら存在しない扱い（404）。
+  // ※以前の固定キーは公開リポジトリに載っていたため廃止。
+  app.get('/api/debug/scheduling', async (req, reply) => {
+    if (!accessKeyMatches((req.query as any)?.key, process.env.DIAG_KEY, 16)) {
+      return reply.code(404).send({ error: 'not found' });
+    }
     // 返す文字列から秘密っぽい値を除去（保険）。
     const scrub = (s: string) => s.replace(/sk-ant-[A-Za-z0-9_-]+/g, '***').slice(0, 200);
     const { chatAgentStream } = await import('./ai/llm.js');

@@ -2,6 +2,7 @@ import { chatJson, chatTextStream, chatAgentStream, llmEnabled } from './llm.js'
 import { buildSystemPrompt, buildReplyPrompt, buildOutboundSystemPrompt } from './prompts.js';
 import { schedulingTools, makeSchedulingRunner } from './schedulingTools.js';
 import { isAssessmentTenant } from '../calendar/index.js';
+import { createGuardedDelta, guardReply, redactCreditInfo } from './policy.js';
 import type { AiTurnResult, ExtractedFields, TenantContext, TranscriptLine } from '../types.js';
 
 const EMPTY_EXTRACTED: ExtractedFields = {
@@ -24,6 +25,8 @@ export class ConversationOrchestrator {
   private endCallRequested = false; // end_call ツールで通話終了が要求されたか
   // 縮退（AI応答不可）モードで応答した回数。同じ案内を繰り返さず、折り返し案内で自然に終えるために使う。
   private degradedTurns = 0;
+  // 返答ガードで差し替えた種類（運用確認用）。
+  private readonly guardHits: string[] = [];
 
   // outbound を渡すと「電話をかける側」のプロンプトに切り替わる。
   // runtime にDB上のtenantId/callIdを渡すと、着信時にスケジューリング用ツールを有効化する。
@@ -58,6 +61,8 @@ export class ConversationOrchestrator {
     this.history.push({ speaker: 'customer', message: text });
 
     let reply: string | null = null;
+    // reply_guard のテナントは、文単位で検査してから読み上げに流す（無効なら素通し）。
+    const guarded = createGuardedDelta(onDelta, this.ctx.aiPolicy);
     if (llmEnabled && !this.outbound) {
       const messages = [
         { role: 'system' as const, content: this.replyPrompt() },
@@ -70,15 +75,20 @@ export class ConversationOrchestrator {
       const tid = this.runtime?.tenantId;
       if (tid) {
         const signals = { endCall: false };
-        const assessment = isAssessmentTenant(this.ctx.industry, this.ctx.receptionTypes);
+        const assessment = isAssessmentTenant(this.ctx.industry, this.ctx.receptionTypes, this.ctx.aiPolicy);
         const runner = makeSchedulingRunner(tid, this.runtime?.callId ?? null, signals, assessment, {
           callerNumber: this.runtime?.callerNumber ?? null, companyName: this.ctx.companyName,
+          requestOnly: this.ctx.aiPolicy?.booking === 'request_only',
         });
-        reply = await chatAgentStream(messages, schedulingTools, runner, onDelta);
+        reply = await chatAgentStream(messages, schedulingTools, runner, guarded.push);
         if (signals.endCall) this.endCallRequested = true;
       } else {
-        reply = await chatTextStream(messages, onDelta);
+        reply = await chatTextStream(messages, guarded.push);
       }
+      guarded.flush();
+      // 履歴（文字起こし）にも、実際に読み上げた内容（差し替え後）を残す。
+      if (reply) reply = guardReply(reply, this.ctx.aiPolicy).text;
+      if (guarded.hits().length) this.guardHits.push(...guarded.hits());
     } else if (llmEnabled && this.outbound) {
       // アウトバウンドは従来のJSON経路（能動発話・判定が必要なため）。
       const r = await this.callLlm();
@@ -93,10 +103,12 @@ export class ConversationOrchestrator {
       onDelta(reply);
       this.lastResult = fb;
       this.history.push({ speaker: 'ai', message: reply });
+      this.redactLastCustomer();
       if (fb.should_end_call) this.endCallRequested = true;
       return { reply, should_transfer: false, should_end_call: fb.should_end_call };
     }
     this.history.push({ speaker: 'ai', message: reply });
+    this.redactLastCustomer();
     // 軽量な転送判定（実発話の転送はMVP未実装のため、基本は折り返し運用＝自動切断しない）。
     const wantsHuman = /担当者と|担当の方|人と話|責任者|オペレーター|クレーム/.test(text);
     const canTransfer = Boolean(this.ctx.humanTransferEnabled && this.ctx.transferPhoneNumber);
@@ -113,6 +125,27 @@ export class ConversationOrchestrator {
       this.lastResult.should_end_call = this.lastResult.should_end_call || should_end_call;
     }
     return { reply, should_transfer, should_end_call };
+  }
+
+  /** 信用情報の記録省略（redact_credit_info のテナントのみ）。応答生成のあとで履歴を置き換える。 */
+  private redactLastCustomer(): void {
+    if (!this.ctx.aiPolicy?.redact_credit_info) return;
+    for (let i = this.history.length - 1; i >= 0; i--) {
+      if (this.history[i].speaker === 'customer') {
+        this.history[i] = { ...this.history[i], message: redactCreditInfo(this.history[i].message, this.ctx.aiPolicy) };
+        return;
+      }
+    }
+  }
+
+  /** 保存用の文字起こし（信用情報の記録省略を適用）。 */
+  redactForRecord(text: string): string {
+    return redactCreditInfo(text, this.ctx.aiPolicy);
+  }
+
+  /** この通話で返答ガードが差し替えた種類（重複なし）。 */
+  get guardedTopics(): string[] {
+    return [...new Set(this.guardHits)];
   }
 
   get transcript(): TranscriptLine[] {

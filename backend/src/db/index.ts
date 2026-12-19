@@ -1,6 +1,7 @@
 import pg from 'pg';
 import { config } from '../config.js';
 import type { TenantContext, TranscriptLine, CallSummary } from '../types.js';
+import { parseAiPolicy } from '../ai/policy.js';
 
 // DATABASE_URL 未設定時は「DBなしデモモード」で動作（ローカル/PoC 用）。
 const enabled = Boolean(config.databaseUrl);
@@ -32,6 +33,9 @@ export async function ensureSchema(): Promise<void> {
     `alter table tenant_settings add column if not exists appraisal_form_url text`,
     // オンライン査定の固定会議URL（Zoom/Meet の常設ルーム）。Google Meet を自動発行できないときに使う。
     `alter table tenant_settings add column if not exists online_meeting_url text`,
+    // テナントごとの応対方針（査定ルールの有無・通知の停止・音声認識ヒント・返答ガード等）。
+    // 既定 {} ＝従来どおりの挙動（既存テナントに影響しない）。
+    `alter table tenant_settings add column if not exists ai_policy jsonb not null default '{}'::jsonb`,
   ];
   for (const sql of stmts) {
     try { await pool.query(sql); }
@@ -49,7 +53,7 @@ export async function resolveTenantByPhone(toNumber: string): Promise<TenantCont
             s.notification_email, s.mail_from, s.slack_webhook_url,
             s.notify_on_call_end, s.notify_on_callback, s.notify_on_transfer,
             s.ai_instructions, s.reception_types, s.sales_call_reply, s.online_booking_url,
-            s.appraisal_form_url
+            s.appraisal_form_url, to_jsonb(s) -> 'ai_policy' as ai_policy
        from phone_numbers p
        join tenants t        on t.id = p.tenant_id
        left join tenant_settings s on s.tenant_id = t.id
@@ -88,8 +92,50 @@ export async function resolveTenantByPhone(toNumber: string): Promise<TenantCont
     salesCallReply: r.sales_call_reply ?? null,
     onlineBookingUrl: r.online_booking_url ?? null,
     appraisalFormUrl: r.appraisal_form_url ?? null,
+    aiPolicy: parseAiPolicy(r.ai_policy),
     faqs,
   };
+}
+
+/**
+ * 着信先番号の状態（修正A：テナント不明時の扱いを明確にする）。
+ * - active : 番号が有効で、テナントも停止されていない → ctx で応対
+ * - paused : 番号は登録済みだが停止中（phone_numbers.status≠active、または tenants.status が suspended/closed）
+ *            → デモ扱いにせず、案内して切る（他テナントとして記録・通知しない）
+ * - unknown: どのテナントにも登録されていない番号
+ */
+export type InboundLookup =
+  | { kind: 'active'; ctx: TenantContext }
+  | { kind: 'paused'; tenantId: string; reason: 'number_inactive' | 'tenant_suspended' }
+  | { kind: 'unknown' };
+
+/** テナント停止とみなす tenants.status（手動で設定するもののみ。trial/active/inactive は従来どおり）。 */
+export const PAUSED_TENANT_STATUSES = ['suspended', 'closed'];
+
+export async function lookupInboundNumber(toNumber: string): Promise<InboundLookup> {
+  if (!pool || !toNumber) return { kind: 'unknown' };
+  const rows = await query<{ tenant_id: string; number_status: string | null; tenant_status: string | null }>(
+    `select p.tenant_id, p.status as number_status, t.status as tenant_status
+       from phone_numbers p join tenants t on t.id = p.tenant_id
+      where p.phone_number = $1
+      order by (p.status = 'active') desc
+      limit 1`,
+    [toNumber],
+  );
+  if (rows.length === 0) return { kind: 'unknown' };
+  const r = rows[0];
+  // デモ用テナント（DEMO_TENANT_ID＝BUYMO が使う既定テナント）の番号は従来の経路のまま
+  // （停止判定を当てない）。本番DBの状態をここから確認できないため、BUYMOの挙動を一切変えない。
+  if (r.tenant_id === config.demoTenantId) {
+    const ctx = await resolveTenantByPhone(toNumber);
+    return ctx ? { kind: 'active', ctx } : { kind: 'unknown' };
+  }
+  if (r.number_status !== 'active') return { kind: 'paused', tenantId: r.tenant_id, reason: 'number_inactive' };
+  if (r.tenant_status && PAUSED_TENANT_STATUSES.includes(r.tenant_status)) {
+    return { kind: 'paused', tenantId: r.tenant_id, reason: 'tenant_suspended' };
+  }
+  const ctx = await resolveTenantByPhone(toNumber);
+  return ctx ? { kind: 'active', ctx } : { kind: 'unknown' };
 }
 
 /** 着信時に call レコードを作成し id を返す。 */

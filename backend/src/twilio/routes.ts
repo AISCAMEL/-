@@ -2,7 +2,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { config } from '../config.js';
 import { verifyTwilioSignature } from './signature.js';
 import { getSession, deleteSession } from './sessionStore.js';
-import { resolveTenantByPhone, finalizeCall, recordNotification, recordUsage } from '../db/index.js';
+import { resolveTenantByPhone, lookupInboundNumber, finalizeCall, recordNotification, recordUsage } from '../db/index.js';
+import { notificationsOff, sttHintsFor } from '../ai/policy.js';
 import { summarizeCallDetailed, fallbackSummary } from '../ai/summarize.js';
 import { sendCallNotification } from '../notify/email.js';
 import {
@@ -40,18 +41,31 @@ function publicBaseFromReq(req: FastifyRequest): { api: string; ws: string } {
 // 冒頭あいさつは welcomeGreeting 属性では喋らせない（別音声・頭切れ・キャッシュの原因）。
 // 代わりに greeting を Parameter で渡し、接続確立後に会話サーバー(WS)が
 // 同じ音声・同じ経路で発話する（声の統一＆頭切れ防止）。
-function buildConnectTwiml(greeting: string, base: { api: string; ws: string }): string {
+function buildConnectTwiml(greeting: string, base: { api: string; ws: string }, hints?: string): string {
   const wsUrl = `${base.ws}/ws/conversation`;
   const action = `${base.api}/api/twilio/connect-ended`;
   const greet = escapeXml(greeting);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect action="${action}">
-    <ConversationRelay url="${wsUrl}" language="ja-JP" ${relayMediaAttrs()} interruptible="any">
+    <ConversationRelay url="${wsUrl}" language="ja-JP" ${relayMediaAttrs(hints)} interruptible="any">
       <Parameter name="greeting" value="${greet}" />
     </ConversationRelay>
   </Connect>
 </Response>`;
+}
+
+// 未登録の番号への着信の扱い（INBOUND_UNKNOWN_NUMBER）。
+//  demo（既定・従来どおり）: デモ用テナント（DEMO_TENANT_ID）として応対する。
+//  reject: 案内して切る（どのテナントにも記録しない）。全番号の登録を確認してから切り替える。
+export function unknownNumberMode(): 'demo' | 'reject' {
+  return (process.env.INBOUND_UNKNOWN_NUMBER ?? 'demo').trim() === 'reject' ? 'reject' : 'demo';
+}
+
+// 停止中・未登録の番号への応答。録音・会話・通知はしない。
+export function closedTwiml(): string {
+  const msg = 'お電話ありがとうございます。ただいまこの番号ではお電話をお受けしておりません。恐れ入りますが、時間をおいておかけ直しください。';
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<Response><Say language="ja-JP">${escapeXml(msg)}</Say><Hangup/></Response>`;
 }
 
 function escapeXml(s: string): string {
@@ -61,7 +75,7 @@ function escapeXml(s: string): string {
 
 // ConversationRelay の音声(TTS)・認識(STT)属性をまとめて生成。
 // STTは設定があるときだけ付与（未設定なら ConversationRelay 既定を使う＝安全）。
-function relayMediaAttrs(): string {
+function relayMediaAttrs(hints: string = config.twilio.sttHints): string {
   const provider = config.twilio.ttsProvider;
   // 音声モデルはコード側で一切変更しない。TWILIO_TTS_VOICE(環境変数)の値をそのまま使う。
   const voice = config.twilio.ttsVoice;
@@ -79,8 +93,9 @@ function relayMediaAttrs(): string {
   if (config.twilio.sttModel) parts.push(`speechModel="${escapeXml(config.twilio.sttModel)}"`);
   // 認識ヒント（hints）：ConversationRelayの接続失敗（通話が応答しない）事象の切り分けのため
   // 既定で無効化。TWILIO_ENABLE_HINTS=true のときだけ付与する（有効化時は実電話で要確認）。
-  if (config.twilio.sttHints && process.env.TWILIO_ENABLE_HINTS === 'true') {
-    parts.push(`hints="${escapeXml(config.twilio.sttHints)}"`);
+  // 修正C：テナントに ai_policy.stt_hints があればそれを使う（無ければ全体設定＝従来どおり）。
+  if (hints && process.env.TWILIO_ENABLE_HINTS === 'true') {
+    parts.push(`hints="${escapeXml(hints)}"`);
   }
   // elevenlabsTextNormalization は未確認属性のため無効化（接続失敗の原因の可能性）。
   // 必要時は TWILIO_ENABLE_TTS_NORMALIZATION=true で付与（要実電話確認）。
@@ -104,14 +119,22 @@ export async function registerTwilioRoutes(app: FastifyInstance): Promise<void> 
     logEvent(`incoming-call TwiML ws=${base.ws}/ws/conversation`);
     const to = body.To ?? '';
     const from = body.From ?? '';
-    const tenant = await resolveTenantByPhone(to).catch(() => null);
+    // 修正A：番号の状態を先に判定する。停止中の番号は他テナント（デモ＝BUYMO）として処理しない。
+    const lookup = await lookupInboundNumber(to).catch(() => ({ kind: 'unknown' as const }));
+    if (lookup.kind === 'paused' || (lookup.kind === 'unknown' && unknownNumberMode() === 'reject')) {
+      logEvent(`incoming-call ${lookup.kind === 'paused' ? 'PAUSED(' + lookup.reason + ')' : 'UNKNOWN(reject)'} to=${to}`);
+      reply.header('Content-Type', 'text/xml');
+      return reply.send(closedTwiml());
+    }
+    const tenant = lookup.kind === 'active' ? lookup.ctx : null;
+    if (!tenant) logEvent(`incoming-call UNKNOWN number to=${to} -> demo tenant (INBOUND_UNKNOWN_NUMBER=demo)`);
     const tenantId = tenant?.tenantId ?? config.demoTenantId;
 
     // 発信者ルール（ブロック/専用アナウンス）を適用。
     const rule = await getCallerRule(tenantId, from).catch(() => null);
 
     // 着信の瞬間にSlackへ通知（fire-and-forget：TwiML応答を待たせない／失敗はログのみ）。
-    notifyIncomingCall(app, {
+    if (!notificationsOff(tenant?.aiPolicy)) notifyIncomingCall(app, {
       callSid: body.CallSid ?? '', from, to, receivedAt: new Date(),
       tenantId: tenant?.tenantId ?? null,
       companyName: tenant?.companyName ?? null,
@@ -127,7 +150,7 @@ export async function registerTwilioRoutes(app: FastifyInstance): Promise<void> 
     const greeting = rule?.action === 'greeting' && rule.message
       ? rule.message
       : (tenant?.greetingMessage ?? config.defaultGreeting);
-    return reply.send(buildConnectTwiml(greeting, publicBaseFromReq(req)));
+    return reply.send(buildConnectTwiml(greeting, publicBaseFromReq(req), sttHintsFor(tenant?.aiPolicy, config.twilio.sttHints)));
   });
 
   // アウトバウンド架電の TwiML。発信時にTwilioが取得する。campaign の opening で会話開始。
@@ -277,6 +300,7 @@ async function notifySlackCallEnded(
   app: FastifyInstance, tenant: TenantContext | null, tenantId: string, callId: string | null,
   input: Parameters<typeof sendSlackNotification>[1],
 ): Promise<void> {
+  if (notificationsOff(tenant?.aiPolicy)) return; // デモ等：全体共通の宛先にも送らない
   const slackUrl = resolveSlackWebhookUrl(tenant?.slackWebhookUrl);
   if (!slackUrl) return;
   try {
@@ -297,6 +321,7 @@ async function notifyEmailCallEnded(
   app: FastifyInstance, tenant: TenantContext | null, tenantId: string, callId: string | null,
   input: Parameters<typeof sendCallNotification>[1],
 ): Promise<void> {
+  if (notificationsOff(tenant?.aiPolicy)) return; // デモ等：メールも送らない
   const dest = tenant?.notificationEmail ?? 'owner@example.com';
   try {
     const mail = await sendCallNotification(dest, input, tenant?.mailFrom ?? undefined);

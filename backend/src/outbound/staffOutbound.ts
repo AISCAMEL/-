@@ -28,6 +28,12 @@ function parseBulk(text: string): Array<Record<string, string>> {
 }
 
 export async function registerStaffOutboundRoutes(app: FastifyInstance): Promise<void> {
+  // 合言葉が環境変数で未設定だと、公開リポジトリに載っている旧キーで開けてしまう。
+  // 既存のスタッフ運用を止めないよう挙動は変えず、起動時に警告する。
+  // 対処：Render の環境変数 STAFF_PHONE_PIN（または COST_VIEW_KEY）を設定すると旧キーは無効になる。
+  if (!config.twilio.staffPin && !process.env.COST_VIEW_KEY) {
+    app.log.warn('[security] STAFF_PHONE_PIN / COST_VIEW_KEY が未設定です。スタッフ画面が旧キーで開ける状態です。環境変数を設定してください。');
+  }
   const tid = () => config.demoTenantId;
 
   // 名簿一覧（ステータス集計・カテゴリも）。

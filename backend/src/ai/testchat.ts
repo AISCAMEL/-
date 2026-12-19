@@ -1,3 +1,4 @@
+import { guardReply } from './policy.js';
 import { chatJson, llmEnabled } from './llm.js';
 import { buildSystemPrompt } from './prompts.js';
 import type { AiTurnResult, ExtractedFields, TenantContext } from '../types.js';
@@ -15,7 +16,7 @@ export interface TestTurn { role: 'customer' | 'ai'; content: string; }
  */
 export async function tenantTestReply(
   ctx: TenantContext, history: TestTurn[], message: string,
-): Promise<{ reply: string; intent: string; should_transfer: boolean; should_end_call: boolean }> {
+): Promise<{ reply: string; intent: string; should_transfer: boolean; should_end_call: boolean; guarded?: string[] }> {
   if (llmEnabled) {
     const messages = [
       { role: 'system' as const, content: buildSystemPrompt(ctx) },
@@ -27,8 +28,10 @@ export async function tenantTestReply(
     ];
     const raw = await chatJson<Partial<AiTurnResult>>(messages);
     if (raw) {
+      const g = guardReply(raw.reply?.trim() || 'もう一度お願いできますか？', ctx.aiPolicy);
       return {
-        reply: raw.reply?.trim() || 'もう一度お願いできますか？',
+        reply: g.text,
+        guarded: g.hits,
         intent: raw.intent ?? 'other',
         should_transfer: Boolean(raw.should_transfer),
         should_end_call: Boolean(raw.should_end_call),

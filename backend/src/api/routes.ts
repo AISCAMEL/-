@@ -6,6 +6,7 @@ import { sendCallNotification } from '../notify/email.js';
 import { sendSlackNotification, resolveSlackWebhookUrl } from '../notify/slack.js';
 import { getSettings } from '../db/queries.js';
 import { tenantTestReply, type TestTurn } from '../ai/testchat.js';
+import { notificationsOff, parseAiPolicy, validateAiPolicy } from '../ai/policy.js';
 import { sendWeeklyDigest } from '../notify/digest.js';
 import { getBillingStatus, createOverageInvoice, createMonthlyInvoice } from '../billing/square.js';
 import { PLANS, FEATURE_CATALOG, NUMBER_OPTIONS, TRANSFER_OPTIONS } from '../billing/rates.js';
@@ -78,6 +79,10 @@ function validateSettingsPatch(patch: Record<string, unknown>): string | null {
   const slack = patch.slack_webhook_url;
   if (typeof slack === 'string' && slack.trim() && !/^https:\/\/hooks\.slack\.com\//.test(slack.trim())) {
     return 'Slack Webhook URL は https://hooks.slack.com/ で始まる必要があります。';
+  }
+  if ('ai_policy' in patch) {
+    const e = validateAiPolicy(patch.ai_policy);
+    if (e) return e;
   }
   const meeting = patch.online_meeting_url;
   if (typeof meeting === 'string' && meeting.trim() && !/^https:\/\/\S+$/.test(meeting.trim())) {
@@ -326,6 +331,9 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     const call = await q.getCall(p.tenantId, (req.params as any).id);
     if (!call) return reply.code(404).send({ error: 'not found' });
     const settings = await getSettings(p.tenantId);
+    if (notificationsOff(parseAiPolicy(settings?.ai_policy))) {
+      return reply.code(409).send({ ok: false, error: 'このテナントは通知を停止しています（ai_policy.notifications=off）。' });
+    }
     const dest = settings?.notification_email ?? 'owner@example.com';
     const summary = {
       summary: call.summary ?? '', category: call.category ?? 'other',
@@ -922,6 +930,64 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     if ('error' in res) return reply.code(400).send({ error: res.error });
     return res.tenant;
   });
+  // ---- 運営（super_admin）が特定テナントを代行操作する ----
+  // 店舗側にログインアカウントを発行せず、運営だけで設定・FAQ・応対テストを行うための入口。
+  // どれも :id のテナントにだけ作用する（他テナントのデータには触れない）。
+  const adminTenant = async (req: any, reply: any): Promise<string | null> => {
+    const id = String(req.params?.id ?? '');
+    if (!/^[0-9a-f-]{36}$/i.test(id)) { reply.code(400).send({ error: 'invalid tenant id' }); return null; }
+    if (!(await q.tenantExists(id))) { reply.code(404).send({ error: 'not found' }); return null; }
+    return id;
+  };
+  app.get('/api/admin/tenants/:id/settings', { preHandler: requireSuperAdmin }, async (req, reply) => {
+    const id = await adminTenant(req, reply); if (!id) return;
+    return q.getSettings(id);
+  });
+  app.put('/api/admin/tenants/:id/settings', { preHandler: requireSuperAdmin }, async (req, reply) => {
+    const id = await adminTenant(req, reply); if (!id) return;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const err = validateSettingsPatch(body);
+    if (err) return reply.code(400).send({ error: err });
+    return q.updateSettings(id, body);
+  });
+  app.get('/api/admin/tenants/:id/faqs', { preHandler: requireSuperAdmin }, async (req, reply) => {
+    const id = await adminTenant(req, reply); if (!id) return;
+    return q.listFaqs(id);
+  });
+  app.post('/api/admin/tenants/:id/faqs', { preHandler: requireSuperAdmin }, async (req, reply) => {
+    const id = await adminTenant(req, reply); if (!id) return;
+    const body = (req.body ?? {}) as any;
+    if (!body.question || !body.answer) return reply.code(400).send({ error: 'question and answer required' });
+    return q.createFaq(id, body);
+  });
+  app.put('/api/admin/tenants/:id/faqs/:faqId', { preHandler: requireSuperAdmin }, async (req, reply) => {
+    const id = await adminTenant(req, reply); if (!id) return;
+    const row = await q.updateFaq(id, (req.params as any).faqId, (req.body ?? {}) as any);
+    if (!row) return reply.code(404).send({ error: 'not found' });
+    return row;
+  });
+  app.delete('/api/admin/tenants/:id/faqs/:faqId', { preHandler: requireSuperAdmin }, async (req, reply) => {
+    const id = await adminTenant(req, reply); if (!id) return;
+    const ok = await q.deleteFaq(id, (req.params as any).faqId);
+    if (!ok) return reply.code(404).send({ error: 'not found' });
+    return { ok: true };
+  });
+  // 応対テスト（そのテナントの設定・FAQで1ターン応答を生成。通話・記録・通知はしない）。
+  app.post('/api/admin/tenants/:id/ai-test', { preHandler: requireSuperAdmin }, async (req, reply) => {
+    const id = await adminTenant(req, reply); if (!id) return;
+    const body = (req.body ?? {}) as { message?: string; history?: TestTurn[] };
+    const message = (body.message ?? '').toString().slice(0, 1000).trim();
+    if (!message) return reply.code(400).send({ error: 'message required' });
+    const ctx = await q.getTenantAiContext(id);
+    const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
+    return tenantTestReply(ctx, history, message);
+  });
+  // 分離確認用：そのテナントの件数だけ返す（中身・個人情報は返さない）。
+  app.get('/api/admin/tenants/:id/isolation', { preHandler: requireSuperAdmin }, async (req, reply) => {
+    const id = await adminTenant(req, reply); if (!id) return;
+    return q.tenantIsolationCounts(id);
+  });
+
   app.get('/api/admin/calls', { preHandler: requireSuperAdmin }, async (req) => {
     const { limit } = req.query as Record<string, string>;
     return q.listAllCalls({ limit: limit ? Number(limit) : undefined });

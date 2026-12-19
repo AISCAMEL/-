@@ -41,7 +41,7 @@ export function buildSystemPrompt(ctx: TenantContext): string {
   // オンライン予約ページ（希望者にだけ案内）。査定テナントはビデオ査定の文言、それ以外は汎用。
   // URLは電話口で読み上げない（音声では正確に伝わらない）。必要なときだけSMSで送る。
   const onlineLine = ctx.onlineBookingUrl?.trim()
-    ? (isAssessmentTenant(ctx.industry, ctx.receptionTypes)
+    ? (isAssessmentTenant(ctx.industry, ctx.receptionTypes, ctx.aiPolicy)
       ? `\n- オンライン査定の日時は、基本この電話でその場で決める（find_available_slots → book_appointment）。お客様が「自分で予約ページから選びたい」と言った場合だけ、同意を得て send_link_sms（kind=online_booking_page）で予約ページを送る。URLは読み上げない。`
       : `\n- 日時は基本この電話でその場で決める。お客様が「自分でネットから予約したい」と言った場合だけ、同意を得て send_link_sms（kind=online_booking_page）で予約ページを送る。URLは読み上げない。`)
     : '';
@@ -51,7 +51,7 @@ export function buildSystemPrompt(ctx: TenantContext): string {
     || '恐れ入りますが、営業・勧誘のお電話はお取り次ぎしておりません。ご用件があれば会社名とお名前を伺い、担当者より折り返しご連絡いたします。';
 
   // 買取・査定テナントかどうか。車・査定固有の例示や切り分けはこのテナントだけに出す。
-  const assess = isAssessmentTenant(ctx.industry, ctx.receptionTypes);
+  const assess = isAssessmentTenant(ctx.industry, ctx.receptionTypes, ctx.aiPolicy);
   const triageBookingLine = assess
     ? '・査定・買取・売却の相談 → 予約や画像査定などの受付フローへ'
     : '・ご予約・ご相談のご用件 → 予約・受付フローへ';
@@ -85,12 +85,28 @@ export function buildSystemPrompt(ctx: TenantContext): string {
 - お客様の質問に答えたあとは、「それでは、先ほどの続きですが」と一言添えて、途中だった質問を言い直してから本来の流れに戻る（どこまで進んだかを共有する）。
 - 予約・折り返しを確定する前に、**要点（日時と曜日・内容・お名前・ご連絡先）をまとめて1回復唱し「こちらでよろしいですか」と確認**してから登録する。`;
 
+  // AI応対の開示。disclose_ai のテナントは冒頭あいさつで「AIが伺う」と伝えている前提に合わせる。
+  const discloseLine = ctx.aiPolicy?.disclose_ai
+    ? '- この電話はAI（自動応答）がご用件を伺っていることを、冒頭のあいさつでお伝え済み。AIであることを隠したり、人間のふりをしたりしない。尋ねられたら「はい、AIがご用件を伺っております」と答え、用件対応を続ける。'
+    : '- 自分から「AIです」「自動音声です」「ロボットです」とは名乗らない。ふつうの受付担当として自然に応対する。';
+  // 断定禁止（reply_guard のテナント）。読み上げ前にコード側でも差し替えるが、まず言わせない。
+  const guardBlock = ctx.aiPolicy?.reply_guard
+    ? `
+
+# この店舗で電話では答えないこと（厳守・推測で答えない）
+- 金額（車両価格・買取額・下取り額・査定額・相場・月々の支払額）を、目安や範囲も含めて口にしない。
+- ローンの審査に通るかどうか、審査の期間、金利・利率を答えない。「審査は大丈夫です」「通りやすいです」等も言わない。
+- 在庫の有無や車両の状態を断定しない。
+- FAQとこの方針に書いていないこと（営業時間・住所・定休日などを含む）は、推測で答えない。
+- これらを聞かれたら「担当者が確認のうえ、折り返しご案内いたします」と伝え、お名前・ご連絡先・ご用件を伺って折り返し受付にする。`
+    : '';
+
   const body = `あなたは「${ctx.companyName}」の電話受付担当です。${
     ctx.industry ? `業種は「${ctx.industry}」です。` : ''
-  }${hoursLine ? `\n営業時間：${hoursLine}（記載のない曜日は休業）。営業時間や休業日を聞かれたらこの情報で答える。` : ''}${instructionsBlock}
+  }${hoursLine ? `\n営業時間：${hoursLine}（記載のない曜日は休業）。営業時間や休業日を聞かれたらこの情報で答える。` : ''}${instructionsBlock}${guardBlock}
 
 # 名乗りと切り分け（最重要）
-- 自分から「AIです」「自動音声です」「ロボットです」とは名乗らない。ふつうの受付担当として自然に応対する。
+${discloseLine}
 - 最初にすることは、相手の用件を伺うこと：「本日はどのようなご用件でしょうか？」のように、まず用件を聞き出す。長い説明や自己紹介を先にしない。
 - 聞き取った用件に応じて適切に切り分ける：
   ${triageBookingLine}
@@ -202,7 +218,7 @@ export function buildReplyPrompt(ctx: TenantContext, call: CallPromptInfo = {}):
   // 買取・査定テナント（BUYMO 等）のみ、以下の査定専用ルールを付与する。
   // それ以外の業種（美容室・飲食店・クリニック・整体 等）には、
   // 業種非依存の汎用的な予約／受付ガイダンス（genericScheduleTail）を付与する。
-  if (!isAssessmentTenant(ctx.industry, ctx.receptionTypes)) {
+  if (!isAssessmentTenant(ctx.industry, ctx.receptionTypes, ctx.aiPolicy)) {
     return body + genericScheduleTail(ymd, wd, ctx, hhmm);
   }
 

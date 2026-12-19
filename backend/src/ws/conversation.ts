@@ -135,7 +135,7 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
           // 文字起こしは発話を止めないよう、await せずに永続化（遅延の原因にしない）。
           if (session.callId) {
             const cid = session.callId, tid = session.tenantId;
-            void saveTranscriptLine(cid, tid, { speaker: 'customer', message: m.voicePrompt }, sequence++).catch(() => {});
+            void saveTranscriptLine(cid, tid, { speaker: 'customer', message: session.orchestrator.redactForRecord(m.voicePrompt) }, sequence++).catch(() => {});
             void saveTranscriptLine(cid, tid, { speaker: 'ai', message: result.reply }, sequence++).catch(() => {});
           }
 

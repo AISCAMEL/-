@@ -1,3 +1,4 @@
+import { parseAiPolicy } from '../ai/policy.js';
 // 管理画面API用のデータアクセス層。
 // DB接続時は PostgreSQL、未接続(デモモード)時はインメモリ fixtures を操作する。
 import { dbEnabled, query } from './index.js';
@@ -378,7 +379,7 @@ const SETTING_FIELDS = [
   'slack_webhook_url', 'notify_on_call_end', 'notify_on_callback', 'notify_on_transfer', 'fallback_message',
   'google_calendar_id', 'google_refresh_token', 'appointment_duration_min',
   'ai_instructions', 'reception_types', 'sales_call_reply', 'online_booking_url', 'appraisal_form_url',
-  'online_meeting_url',
+  'online_meeting_url', 'ai_policy',
 ] as const;
 
 export async function updateSettings(tenantId: string, patch: Record<string, unknown>) {
@@ -391,7 +392,7 @@ export async function updateSettings(tenantId: string, patch: Record<string, unk
   const sets = cols.map((c, i) => `${c} = $${i + 2}`).join(', ');
   const values = cols.map((c) => {
     const v = patch[c];
-    return (c === 'business_hours' || c === 'holiday_settings') ? JSON.stringify(v) : v;
+    return (c === 'business_hours' || c === 'holiday_settings' || c === 'ai_policy') ? JSON.stringify(v ?? {}) : v;
   });
   const [row] = await query<any>(
     `insert into tenant_settings (tenant_id) values ($1)
@@ -433,6 +434,7 @@ export async function getTenantAiContext(tenantId: string): Promise<TenantContex
     salesCallReply: s?.sales_call_reply ?? null,
     onlineBookingUrl: s?.online_booking_url ?? null,
     appraisalFormUrl: s?.appraisal_form_url ?? null,
+    aiPolicy: parseAiPolicy(s?.ai_policy),
     faqs: (faqRows ?? []).filter((f: any) => f.is_active !== false)
       .map((f: any) => ({ question: f.question, answer: f.answer, category: f.category ?? null })),
   };
@@ -947,6 +949,42 @@ export async function getTenantDetail(tenantId: string) {
   const phone_numbers = await query<any>(`select * from phone_numbers where tenant_id = $1 order by created_at`, [tenantId]);
   const [uc] = await query<any>(`select count(*)::int as n from app_users where tenant_id = $1`, [tenantId]);
   return { tenant, settings: settings ?? null, phone_numbers, user_count: uc?.n ?? 0, usage };
+}
+
+export async function tenantExists(tenantId: string): Promise<boolean> {
+  if (!dbEnabled) return true;
+  const [r] = await query<any>(`select 1 as ok from tenants where id = $1`, [tenantId]);
+  return Boolean(r);
+}
+
+/** テナントに紐づく件数（分離確認用。中身は返さない）。 */
+export async function tenantIsolationCounts(tenantId: string) {
+  if (!dbEnabled) return { tenant_id: tenantId, db: false };
+  const n = async (table: string) => {
+    const [r] = await query<any>(`select count(*)::int as n from ${table} where tenant_id = $1`, [tenantId]);
+    return r?.n ?? 0;
+  };
+  const [s] = await query<any>(
+    `select coalesce(nullif(slack_webhook_url, ''), '') <> '' as has_slack,
+            coalesce(nullif(notification_email, ''), '') <> '' as has_email,
+            coalesce(nullif(google_calendar_id, ''), '') <> '' as has_calendar_id,
+            coalesce(nullif(google_refresh_token, ''), '') <> '' as has_calendar_token,
+            to_jsonb(tenant_settings) -> 'ai_policy' as ai_policy
+       from tenant_settings where tenant_id = $1`, [tenantId]);
+  return {
+    tenant_id: tenantId,
+    phone_numbers: await n('phone_numbers'),
+    app_users: await n('app_users'),
+    faqs: await n('faqs'),
+    calls: await n('calls'),
+    notifications: await n('notifications'),
+    appointments: await n('appointments'),
+    settings: s ? {
+      has_slack_webhook: Boolean(s.has_slack), has_notification_email: Boolean(s.has_email),
+      has_google_calendar_id: Boolean(s.has_calendar_id), has_google_token: Boolean(s.has_calendar_token),
+      ai_policy: parseAiPolicy(s.ai_policy),
+    } : null,
+  };
 }
 
 const TENANT_FIELDS = ['company_name', 'industry', 'plan', 'status', 'billing_email', 'phone', 'address', 'memo', 'trial_ends_at', 'contract_started_at', 'payment_status'] as const;

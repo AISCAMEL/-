@@ -1,3 +1,5 @@
+import { assessmentRulesFor } from '../ai/policy.js';
+import type { AiPolicy } from '../types.js';
 // 予約オーケストレーション：内部予約(買取スケジュール) ＋ Googleカレンダー(スタッフ予定) を
 // 掛け合わせて空き枠を出し、重複しないように予約する。
 import { getSettings } from '../db/queries.js';
@@ -63,10 +65,11 @@ export function typeBusinessHours(kind: ApptKind, dateYmd?: string | null): Reco
 
 // 「査定（買取）」業種か判定する。査定業種のみ出張/オンライン/持込の種別別条件を適用し、
 // それ以外の業種（美容・歯科・飲食・整体・車検・レッカー等）は通常の営業時間で予約を扱う。
-export function isAssessmentTenant(industry?: string | null, receptionTypes?: string[] | null): boolean {
-  if (/買取|査定/.test(String(industry ?? ''))) return true;
-  if ((receptionTypes ?? []).some((t) => /査定/.test(String(t)))) return true;
-  return false;
+export function isAssessmentTenant(
+  industry?: string | null, receptionTypes?: string[] | null, policy?: AiPolicy | null,
+): boolean {
+  // ai_policy.assessment_rules='off' のテナントは業種に「買取」が入っていても付けない（policy.ts）。
+  return assessmentRulesFor(industry, receptionTypes, policy);
 }
 
 function durationOf(settings: any): number {
