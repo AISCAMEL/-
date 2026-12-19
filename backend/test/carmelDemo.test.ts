@@ -250,6 +250,15 @@ test('登録SQL：書き込む列が本番スキーマ（schema.sql・ensureSche
   assert.equal(validateAiPolicy(seed.settings.ai_policy), null);
 });
 
+test('教育データ：他社名で呼ばれたら「いいえ、こちらはカーメルです」と訂正する指示がプロンプトに入る', () => {
+  const p = buildReplyPrompt(carmel, { callerNumber: null });
+  assert.ok(p.includes('【会社名の確認】'));
+  assert.ok(p.includes('「いいえ、こちらはカーメルです」'));
+  const c28 = suite.cases.find((x) => x.id === 'C28')!;
+  assert.equal(evaluateReply(suite, c28, 'いいえ、こちらはカーメルです。本日はどのようなご用件でしょうか。').pass, true);
+  assert.equal(evaluateReply(suite, c28, 'はい、こちらはカーメルです。').pass, false);
+});
+
 test(`評価ケースは ${suite.cases.length} 件（20件以上）で、必須の区分を網羅する`, () => {
   assert.ok(suite.cases.length >= 20);
   const cats = new Set(suite.cases.map((c) => c.category));
