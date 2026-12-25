@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { config } from '../config.js';
 import { verifyTwilioSignature } from './signature.js';
 import { getSession, deleteSession } from './sessionStore.js';
-import { resolveTenantByPhone, lookupInboundNumber, finalizeCall, recordNotification, recordUsage } from '../db/index.js';
+import { resolveTenantByPhoneSafe, lookupInboundNumberSafe, finalizeCall, recordNotification, recordUsage } from '../db/index.js';
 import { notificationsOff, sttHintsFor } from '../ai/policy.js';
 import { summarizeCallDetailed, fallbackSummary } from '../ai/summarize.js';
 import { sendCallNotification } from '../notify/email.js';
@@ -120,7 +120,9 @@ export async function registerTwilioRoutes(app: FastifyInstance): Promise<void> 
     const to = body.To ?? '';
     const from = body.From ?? '';
     // 修正A：番号の状態を先に判定する。停止中の番号は他テナント（デモ＝BUYMO）として処理しない。
-    const lookup = await lookupInboundNumber(to).catch(() => ({ kind: 'unknown' as const }));
+    // DB照会の失敗は「未登録」と区別し、直近に確認できたテナントで応対を続ける。
+    const { lookup, failed } = await lookupInboundNumberSafe(to);
+    if (failed) logEvent(`incoming-call LOOKUP FAILED to=${to} -> ${lookup.kind === 'unknown' ? '直近の結果なし' : '直近の結果を使用'}`);
     if (lookup.kind === 'paused' || (lookup.kind === 'unknown' && unknownNumberMode() === 'reject')) {
       logEvent(`incoming-call ${lookup.kind === 'paused' ? 'PAUSED(' + lookup.reason + ')' : 'UNKNOWN(reject)'} to=${to}`);
       reply.header('Content-Type', 'text/xml');
@@ -270,7 +272,8 @@ async function finalizeAndNotify(
     }
 
     // テナント設定（着信先番号から解決）。通知の宛先・ON/OFFフラグを参照。
-    const tenant = await resolveTenantByPhone(session.to).catch(() => null);
+    // 照会できない・通話中に番号が停止された場合は、通話開始時の設定を使う（通知停止を守るため）。
+    const tenant = (await resolveTenantByPhoneSafe(session.to)) ?? session.tenant;
 
     // 通知すべきイベントか判定（通話終了 / 折り返し / 転送）。
     // AI要約の失敗・通話中のAI応答不可は異常なので、ON/OFF設定にかかわらず必ず通知する（握り潰さない）。
@@ -341,7 +344,7 @@ async function notifyEmailCallEnded(
 async function notifyWithoutSession(
   app: FastifyInstance, callSid: string, fromTwilio: { from: string; to: string },
 ): Promise<void> {
-  const tenant = fromTwilio.to ? await resolveTenantByPhone(fromTwilio.to).catch(() => null) : null;
+  const tenant = fromTwilio.to ? await resolveTenantByPhoneSafe(fromTwilio.to) : null;
   const summary = fallbackSummary([], false);
   await notifySlackCallEnded(app, tenant, tenant?.tenantId ?? config.demoTenantId, null, {
     fromNumber: fromTwilio.from, summary, statusLabel: '記録なし',

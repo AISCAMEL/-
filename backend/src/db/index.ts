@@ -138,6 +138,48 @@ export async function lookupInboundNumber(toNumber: string): Promise<InboundLook
   return ctx ? { kind: 'active', ctx } : { kind: 'unknown' };
 }
 
+// ---------------------------------------------------------------------------
+// DB照会が一時的に失敗したときの備え。
+// 失敗を「未登録番号」と同じに扱うと、他テナント宛ての通話が既定テナント（BUYMO）として
+// 応対・記録・通知されてしまう。1回だけ再試行し、だめなら番号ごとに覚えた直近の結果を使う。
+// 正常に照会できたときは常にDBの結果を使い、記憶を更新する（設定変更は従来どおり即時に効く）。
+// ---------------------------------------------------------------------------
+const lastInbound = new Map<string, InboundLookup>();
+const RETRY_DELAY_MS = 150;
+
+async function retryOnce<T>(fn: () => Promise<T>): Promise<T> {
+  try { return await fn(); } catch {
+    await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+    return fn();
+  }
+}
+
+/**
+ * 着信用の lookupInboundNumber。照会失敗時は直近の結果を返す。
+ * 起動後に一度も照会できていない番号は判定できないため unknown（従来どおり）。
+ */
+export async function lookupInboundNumberSafe(toNumber: string): Promise<{ lookup: InboundLookup; failed: boolean }> {
+  try {
+    const lookup = await retryOnce(() => lookupInboundNumber(toNumber));
+    // 未登録番号は覚えない（登録解除も反映し、記憶が増え続けるのも防ぐ）。
+    if (lookup.kind === 'unknown') lastInbound.delete(toNumber);
+    else lastInbound.set(toNumber, lookup);
+    return { lookup, failed: false };
+  } catch {
+    return { lookup: lastInbound.get(toNumber) ?? { kind: 'unknown' }, failed: true };
+  }
+}
+
+/** 通話中・通話後用の resolveTenantByPhone。照会失敗時は直近の着信で確認できた設定を返す。 */
+export async function resolveTenantByPhoneSafe(toNumber: string): Promise<TenantContext | null> {
+  try {
+    return await retryOnce(() => resolveTenantByPhone(toNumber));
+  } catch {
+    const last = lastInbound.get(toNumber);
+    return last?.kind === 'active' ? last.ctx : null;
+  }
+}
+
 /** 着信時に call レコードを作成し id を返す。 */
 export async function createCall(input: {
   tenantId: string;

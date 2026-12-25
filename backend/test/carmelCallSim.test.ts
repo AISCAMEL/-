@@ -337,3 +337,70 @@ test('対照：BUYMO宛ての模擬着信は従来どおり（着信・通話終
   const lines = await q(`select message from transcripts where call_id = $1 and speaker = 'customer'`, [call.id]);
   assert.ok(lines.some((l) => l.message === '車の査定をお願いしたいです'), 'BUYMOの文字起こしは従来どおり');
 });
+
+// ---- DB照会の一時的な失敗（修正Aの残り） ----
+/** phone_numbers を一時的に読めなくして、テナントの照会だけを失敗させる。 */
+async function withLookupDown<T>(fn: () => Promise<T>): Promise<T> {
+  await q(`alter table phone_numbers rename to phone_numbers_down`);
+  try { return await fn(); } finally { await q(`alter table phone_numbers_down rename to phone_numbers`); }
+}
+
+test('照会失敗：着信〜接続中にDB照会が失敗しても、カーメル宛てをBUYMOとして応対・記録・通知しない', { skip }, async () => {
+  // 一度でも正常に照会できた番号は、直近の設定で応対を続ける。
+  await post('/api/twilio/incoming-call', { To: CARMEL_TEST_NUMBER, From: CALLER, CallSid: newSid() });
+  blocked.length = 0;
+  const callSid = newSid();
+  const r = await relay();
+  try {
+    await withLookupDown(async () => {
+      const res = await post('/api/twilio/incoming-call', { To: CARMEL_TEST_NUMBER, From: CALLER, CallSid: callSid });
+      assert.ok(res.body.includes('AIがご用件をお伺いしております'), 'カーメルのあいさつのまま');
+      r.send({ type: 'setup', callSid, from: CALLER, to: CARMEL_TEST_NUMBER, customParameters: { greeting: 'テスト' } });
+      await r.next();
+    });
+    const [row] = await q(`select tenant_id from calls where twilio_call_sid = $1`, [callSid]);
+    assert.equal(row?.tenant_id, CARMEL, 'カーメルの通話として記録');
+    await sleep(100);
+    assert.deepEqual(blocked, [], '共通Slackへ送らない');
+  } finally { r.close(); }
+});
+
+test('照会失敗：通話終了時にDB照会が失敗しても、通知停止を守る（共通Slackへ通話内容を送らない）', { skip }, async () => {
+  const callSid = newSid();
+  await post('/api/twilio/incoming-call', { To: CARMEL_TEST_NUMBER, From: CALLER, CallSid: callSid });
+  const r = await relay();
+  try {
+    r.send({ type: 'setup', callSid, from: CALLER, to: CARMEL_TEST_NUMBER, customParameters: { greeting: 'テスト' } });
+    await r.next();
+    blocked.length = 0;
+    await withLookupDown(async () => {
+      await post('/api/twilio/connect-ended', { CallSid: callSid, From: CALLER, To: CARMEL_TEST_NUMBER });
+      await waitFinalized(callSid);
+      await sleep(600);
+    });
+    assert.deepEqual(blocked, []);
+  } finally { r.close(); }
+});
+
+test('照会失敗：会話サーバーに繋がらずに終わった通話でも、通知停止を守る', { skip }, async () => {
+  const callSid = newSid();
+  await post('/api/twilio/incoming-call', { To: CARMEL_TEST_NUMBER, From: CALLER, CallSid: callSid });
+  blocked.length = 0;
+  await withLookupDown(async () => {
+    await post('/api/twilio/connect-ended', { CallSid: callSid, From: CALLER, To: CARMEL_TEST_NUMBER });
+    await sleep(600);
+  });
+  assert.deepEqual(blocked, []);
+});
+
+test('照会失敗：BUYMO宛ては会話に接続し、共通Slackへの着信通知も従来どおり', { skip }, async () => {
+  await post('/api/twilio/incoming-call', { To: BUYMO_NUMBER, From: CALLER, CallSid: newSid() });
+  await sleep(100);
+  blocked.length = 0;
+  await withLookupDown(async () => {
+    const res = await post('/api/twilio/incoming-call', { To: BUYMO_NUMBER, From: CALLER, CallSid: newSid() });
+    assert.ok(res.body.includes('<ConversationRelay'));
+    await sleep(100);
+  });
+  assert.equal(blocked.length, 1);
+});

@@ -3,7 +3,7 @@ import type { WebSocket } from '@fastify/websocket';
 import { config } from '../config.js';
 import { ConversationOrchestrator } from '../ai/orchestrator.js';
 import { putSession, getSession } from '../twilio/sessionStore.js';
-import { resolveTenantByPhone, createCall, saveTranscriptLine } from '../db/index.js';
+import { resolveTenantByPhoneSafe, createCall, saveTranscriptLine } from '../db/index.js';
 import { getTenantAiContext } from '../db/queries.js';
 import { getCampaignById, getTargetByPhone } from '../outbound/repo.js';
 import { logEvent as logWs } from '../diag.js';
@@ -63,6 +63,7 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
           // アウトバウンド架電なら campaignId が渡る → 発信側プロンプトに切替。
           const campaignId = m.customParameters?.campaignId;
           let tenant: TenantContext;
+          let inboundTenant: TenantContext | null = null;
           let outbound: { purpose: string; goal: string } | undefined;
           if (campaignId) {
             const campaign = await getCampaignById(campaignId).catch(() => null);
@@ -81,7 +82,8 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
             }
             outbound = { purpose: campaign?.purpose ?? 'sales', goal };
           } else {
-            tenant = (await resolveTenantByPhone(to).catch(() => null)) ?? demoContext();
+            inboundTenant = await resolveTenantByPhoneSafe(to);
+            tenant = inboundTenant ?? demoContext();
           }
           // セッションには DB 上の tenant_id を保持（デモは seed の固定 UUID にマップ）。
           const tenantId = dbTenant(tenant.tenantId);
@@ -97,6 +99,7 @@ export async function registerConversationWs(app: FastifyInstance): Promise<void
             callSid: m.callSid,
             sessionId: m.sessionId ?? null,
             tenantId,
+            tenant: inboundTenant,
             callId,
             from, to,
             startedAt: Date.now(),
