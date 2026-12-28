@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自社版 電子契約 見本</title>
+<style>
+  :root { --brand:#2563eb; --brand-d:#1d4ed8; --ink:#111827; --sub:#6b7280; --line:#e5e7eb; --bg:#f8fafc; --ok:#16a34a; --warn:#d97706; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif; color:var(--ink); background:var(--bg); font-size:14px; line-height:1.6; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:12px 20px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  header b { font-size:15px; }
+  .note { background:#fef3c7; color:#92400e; padding:6px 20px; font-size:12px; }
+  nav { display:flex; gap:6px; flex-wrap:wrap; }
+  nav button { border:1px solid var(--line); background:#fff; padding:6px 12px; border-radius:999px; cursor:pointer; font-size:13px; }
+  nav button.on { background:var(--brand); color:#fff; border-color:var(--brand); }
+  main { padding:20px; max-width:1200px; margin:0 auto; }
+  section { display:none; } section.on { display:block; }
+  h2 { font-size:18px; margin:0 0 4px; } .lead { color:var(--sub); margin:0 0 16px; }
+  .board { display:grid; grid-template-columns:repeat(5, minmax(180px,1fr)); gap:12px; overflow-x:auto; }
+  .col { background:#eef2f7; border-radius:10px; padding:10px; min-height:260px; }
+  .col h3 { font-size:13px; margin:0 0 8px; display:flex; justify-content:space-between; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:8px; cursor:pointer; }
+  .card:hover { border-color:var(--brand); }
+  .card .t { font-weight:600; } .card .m { color:var(--sub); font-size:12px; }
+  .tag { display:inline-block; font-size:11px; padding:1px 8px; border-radius:999px; background:#e0e7ff; color:#3730a3; }
+  .tag.ok { background:#dcfce7; color:#166534; } .tag.warn { background:#ffedd5; color:#9a3412; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:860px){ .grid2 { grid-template-columns:1fr; } .board { grid-template-columns:repeat(5, 200px); } }
+  .panel { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .steps { display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap; }
+  .steps span { font-size:12px; padding:4px 10px; border-radius:999px; background:#eef2f7; color:var(--sub); }
+  .steps span.on { background:var(--brand); color:#fff; }
+  label { display:block; font-size:12px; color:var(--sub); margin:10px 0 4px; }
+  input, select { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
+  .btn { display:inline-block; border:0; background:var(--brand); color:#fff; padding:9px 16px; border-radius:6px; cursor:pointer; font-size:14px; }
+  .btn:disabled { background:#9ca3af; cursor:not-allowed; }
+  .btn.ghost { background:#fff; color:var(--brand); border:1px solid var(--brand); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+  .doc { border:1px solid var(--line); border-radius:8px; padding:16px; height:420px; overflow:auto; background:#fff; font-size:13px; }
+  .doc h4 { text-align:center; margin:0 0 12px; font-size:15px; }
+  .doc mark { background:#dbeafe; padding:0 2px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { border-bottom:1px solid var(--line); padding:7px 6px; text-align:left; vertical-align:top; }
+  th { color:var(--sub); font-weight:500; width:34%; }
+  .tl { list-style:none; padding:0; margin:0; }
+  .tl li { position:relative; padding:0 0 12px 20px; border-left:2px solid var(--line); margin-left:6px; }
+  .tl li::before { content:""; position:absolute; left:-7px; top:4px; width:12px; height:12px; border-radius:50%; background:var(--ok); }
+  .tl li.todo::before { background:#d1d5db; }
+  .tl .d { color:var(--sub); font-size:12px; }
+  .phone { max-width:380px; margin:0 auto; background:#fff; border:1px solid var(--line); border-radius:18px; padding:20px; box-shadow:0 6px 24px rgba(0,0,0,.06); }
+  .phone h3 { margin:0 0 6px; font-size:16px; }
+  .otp { letter-spacing:10px; font-size:22px; text-align:center; }
+  .small { color:var(--sub); font-size:12px; }
+  .hash { font-family:ui-monospace,Menlo,monospace; font-size:11px; word-break:break-all; color:#374151; }
+  .pdfpage { max-width:720px; margin:0 auto; background:#fff; border:1px solid var(--line); padding:28px; box-shadow:0 6px 24px rgba(0,0,0,.06); }
+</style>
+</head>
+<body>
+<header>
+  <b>会社専用ログイン ／ 電子契約（見本）</b>
+  <nav id="nav">
+    <button data-s="board" class="on">① 契約ボード</button>
+    <button data-s="create">② 契約を作る</button>
+    <button data-s="detail">③ 契約の詳細</button>
+    <button data-s="sign">④ 署名ページ（相手側）</button>
+    <button data-s="audit">⑤ 確定PDFの証跡ページ</button>
+  </nav>
+</header>
+<div class="note">見本です。会社名・人名・金額はすべて架空のデータで、ボタンを押しても何も送られません。</div>
+
+<main>
+<!-- ① 契約ボード -->
+<section id="board" class="on">
+  <h2>契約ボード</h2>
+  <p class="lead">状態ごとに並びます。カードを押すと「契約の詳細」を開きます。</p>
+  <div class="board">
+    <div class="col"><h3>下書き <span>1</span></h3>
+      <div class="card" data-go="detail"><div class="t">サンプル整体院（架空）</div><div class="m">受付プラン・月額 3,980円</div><span class="tag">作成中</span></div>
+    </div>
+    <div class="col"><h3>社内確認待ち <span>1</span></h3>
+      <div class="card" data-go="detail"><div class="t">みどり歯科（架空）</div><div class="m">統合プラン・月額 12,800円</div><span class="tag warn">確認する人：別の担当者</span></div>
+    </div>
+    <div class="col"><h3>署名待ち <span>2</span></h3>
+      <div class="card" data-go="detail"><div class="t">サンプル美容室（架空）</div><div class="m">営業プラン・月額 6,980円</div><span class="tag">送付から2日・未開封</span></div>
+      <div class="card" data-go="detail"><div class="t">あおば不動産（架空）</div><div class="m">営業プラン・月額 6,980円</div><span class="tag warn">期限まであと1日</span></div>
+    </div>
+    <div class="col"><h3>締結済み <span>2</span></h3>
+      <div class="card" data-go="detail"><div class="t">さくら食堂（架空）</div><div class="m">受付プラン・月額 3,980円</div><span class="tag ok">2026-12-20 締結</span></div>
+      <div class="card" data-go="detail"><div class="t">ひかり接骨院（架空）</div><div class="m">営業プラン・月額 6,980円</div><span class="tag ok">2026-11-02 締結</span></div>
+    </div>
+    <div class="col"><h3>更新が近い <span>1</span></h3>
+      <div class="card" data-go="detail"><div class="t">つばさ歯科（架空）</div><div class="m">受付プラン・2027-02-01 自動更新</div><span class="tag warn">更新まで35日</span></div>
+    </div>
+  </div>
+  <div class="row"><button class="btn" data-go="create">＋ 新しい契約を作る</button></div>
+</section>
+
+<!-- ② 契約を作る -->
+<section id="create">
+  <h2>契約を作る</h2>
+  <p class="lead">左に入力すると、右の契約書にその場で反映されます。送る前に、別の担当者の確認が必要です。</p>
+  <div class="steps"><span class="on">1 ひな形</span><span class="on">2 相手</span><span class="on">3 条件</span><span>4 確認して社内確認へ</span></div>
+  <div class="grid2">
+    <div class="panel">
+      <label>ひな形</label>
+      <select id="tpl"><option>AIオペレーター24 利用契約書（第1版）</option></select>
+      <label>相手の会社名</label><input id="f_co" value="サンプル美容室（架空）">
+      <label>担当者のお名前</label><input id="f_nm" value="見本 花子">
+      <label>署名用リンクを送るメール</label><input id="f_em" value="sample@example.com">
+      <label>プラン</label>
+      <select id="f_pl">
+        <option value="受付プラン|3980">受付プラン（月額 3,980円）</option>
+        <option value="営業プラン|6980" selected>営業プラン（月額 6,980円）</option>
+        <option value="統合プラン|12800">統合プラン（月額 12,800円）</option>
+      </select>
+      <label>利用開始日</label><input id="f_st" type="date" value="2027-01-05">
+      <label>契約期間</label>
+      <select id="f_tm"><option value="1">1年（以後1年ごとに自動更新）</option><option value="2">2年（以後1年ごとに自動更新）</option></select>
+      <div class="row"><button class="btn" id="toReview">社内確認へ回す</button><button class="btn ghost">下書きとして保存</button></div>
+      <p class="small" id="msgCreate"></p>
+    </div>
+    <div class="doc" id="preview"></div>
+  </div>
+</section>
+
+<!-- ③ 契約の詳細 -->
+<section id="detail">
+  <h2>契約の詳細：サンプル美容室（架空）</h2>
+  <p class="lead">誰が・いつ・何をしたかが、時系列で残ります（記録は追加だけで、直したり消したりはできません）。</p>
+  <div class="grid2">
+    <div class="panel">
+      <table>
+        <tr><th>状態</th><td><span class="tag">署名待ち</span>（署名用リンクの期限 2027-01-02）</td></tr>
+        <tr><th>ひな形</th><td>AIオペレーター24 利用契約書（第1版）</td></tr>
+        <tr><th>プラン・月額</th><td>営業プラン・6,980円（税別）＋ 着信対応料・通話料</td></tr>
+        <tr><th>期間</th><td>2027-01-05 から1年（以後1年ごとに自動更新）</td></tr>
+        <tr><th>署名する人</th><td>見本 花子 様（sample@example.com）</td></tr>
+        <tr><th>作った人／確認した人</th><td>運営 A ／ 運営 B</td></tr>
+      </table>
+      <div class="row">
+        <button class="btn ghost">署名用リンクを再送</button>
+        <button class="btn ghost">取り消す（理由を記録）</button>
+        <button class="btn" disabled title="締結後に押せます">毎月の請求を作る</button>
+      </div>
+      <p class="small">締結すると「毎月の請求を作る」が押せるようになり、請求と入金は会計ソフトへ仕訳として送られます。</p>
+    </div>
+    <div class="panel">
+      <b>証跡</b>
+      <ul class="tl" style="margin-top:10px">
+        <li>作成 <div class="d">2026-12-26 10:12 運営 A</div></li>
+        <li>社内確認 OK <div class="d">2026-12-26 11:40 運営 B</div></li>
+        <li>署名用リンクを送付 <div class="d">2026-12-26 11:41 システム → sample@example.com</div></li>
+        <li class="todo">相手が開封 <div class="d">まだ</div></li>
+        <li class="todo">確認コードの確認 <div class="d">まだ</div></li>
+        <li class="todo">署名 <div class="d">まだ</div></li>
+        <li class="todo">PDFの確定・控えの送付 <div class="d">まだ</div></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ④ 署名ページ -->
+<section id="sign">
+  <h2>署名ページ（相手側・スマホの画面）</h2>
+  <p class="lead">ログインは要りません。メールのリンクから開きます。</p>
+  <div class="phone">
+    <div class="steps"><span id="s1" class="on">1 確認コード</span><span id="s2">2 契約書</span><span id="s3">3 署名</span></div>
+    <div id="p1">
+      <h3>ご本人の確認</h3>
+      <p class="small">sample@example.com に6桁の確認コードを送りました（有効10分）。</p>
+      <input id="otp" class="otp" maxlength="6" inputmode="numeric" placeholder="______">
+      <p class="small">見本では「123456」で進めます。5回間違えると、このリンクは使えなくなります。</p>
+      <button class="btn" id="otpBtn" style="width:100%">確認する</button>
+      <p class="small" id="otpMsg" style="color:#b91c1c"></p>
+    </div>
+    <div id="p2" style="display:none">
+      <h3>契約書をお読みください</h3>
+      <div class="doc" id="signDoc" style="height:300px"></div>
+      <p class="small" id="readMsg">最後までスクロールすると、次へ進めます。</p>
+      <button class="btn" id="readBtn" style="width:100%" disabled>次へ</button>
+    </div>
+    <div id="p3" style="display:none">
+      <h3>署名</h3>
+      <label>お名前（フルネーム）</label><input id="sigName" placeholder="見本 花子">
+      <label style="display:flex;gap:8px;align-items:flex-start;color:#111827"><input type="checkbox" id="agree" style="width:auto;margin-top:4px"> 契約書の内容を確認し、同意します。</label>
+      <button class="btn" id="signBtn" style="width:100%;margin-top:10px" disabled>同意して署名する</button>
+    </div>
+    <div id="p4" style="display:none;text-align:center">
+      <h3>署名が完了しました</h3>
+      <p class="small">控えのPDFをメールでお送りしました。ここからもダウンロードできます。</p>
+      <button class="btn ghost">控えのPDFをダウンロード</button>
+    </div>
+  </div>
+</section>
+
+<!-- ⑤ 証跡ページ -->
+<section id="audit">
+  <h2>確定PDFの最後に付く「証跡ページ」</h2>
+  <p class="lead">誰が・いつ・どうやって署名したかと、文書が書き換えられていないことを確かめるための情報です。</p>
+  <div class="pdfpage">
+    <h4 style="text-align:center;margin:0 0 14px">電子署名の証跡</h4>
+    <table>
+      <tr><th>契約書</th><td>AIオペレーター24 利用契約書（第1版）／ 契約番号 AIO-2027-0001</td></tr>
+      <tr><th>当事者</th><td>合同会社アイズ（提供者）／ サンプル美容室（架空）（利用者）</td></tr>
+      <tr><th>署名した人</th><td>見本 花子（sample@example.com）</td></tr>
+      <tr><th>本人確認</th><td>メールの確認コード：2026-12-27 09:02:11 に確認</td></tr>
+      <tr><th>署名日時</th><td>2026-12-27 09:05:48（日本時間）</td></tr>
+      <tr><th>署名した端末</th><td>IPアドレス 203.0.113.24（見本用の番号）／ iPhone・Safari</td></tr>
+      <tr><th>社内確認</th><td>運営 B：2026-12-26 11:40</td></tr>
+      <tr><th>文書のハッシュ（SHA-256）</th><td class="hash">3f2a9c1e7b5d40a8e6c2f19b7a3d5e8c0b4f6a2d9e1c7b3a5f8d0e2c4b6a8d1f</td></tr>
+      <tr><th>確定</th><td>2026-12-27 09:05:50 合同会社アイズの電子署名を付与</td></tr>
+    </table>
+    <p class="small" style="margin-top:14px">この契約は、合同会社アイズのシステム上で、上記の本人確認を経て締結されました。記録は追加だけで、直したり消したりはできません。</p>
+  </div>
+</section>
+</main>
+
+<script>
+  const $ = (s) => document.querySelector(s);
+  const show = (id) => {
+    document.querySelectorAll('section').forEach((x) => x.classList.toggle('on', x.id === id));
+    document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.s === id));
+    window.scrollTo(0, 0);
+  };
+  document.querySelectorAll('#nav button').forEach((b) => b.addEventListener('click', () => show(b.dataset.s)));
+  document.querySelectorAll('[data-go]').forEach((el) => el.addEventListener('click', () => show(el.dataset.go)));
+
+  const yen = (n) => Number(n).toLocaleString('ja-JP');
+  function contractText(v) {
+    return `<h4>AIオペレーター24 利用契約書</h4>
+<p>合同会社アイズ（以下「提供者」）と <mark>${v.co}</mark>（以下「利用者」）は、AI電話受付サービス「AIオペレーター24」（以下「本サービス」）の利用について、次のとおり契約する。</p>
+<p><b>第1条（サービスの内容）</b> 提供者は、利用者に対し、<mark>${v.plan}</mark> の範囲で本サービスを提供する。</p>
+<p><b>第2条（料金）</b> 利用者は、月額 <mark>${yen(v.price)}円</mark>（税別）に加え、提供者の定める着信対応料および通話料を支払う。</p>
+<p><b>第3条（期間）</b> 本契約の期間は <mark>${v.start}</mark> から <mark>${v.term}年</mark> とし、期間満了の1か月前までにいずれからも申し出がない場合、同一条件で1年ごとに自動更新する。</p>
+<p><b>第4条（支払い）</b> 提供者は毎月末日で締めて請求し、利用者は翌月末日までに支払う。</p>
+<p><b>第5条（個人情報）</b> 提供者は、通話の記録を本サービスの提供のためにのみ利用し、提供者のプライバシーポリシーに従って取り扱う。</p>
+<p><b>第6条（解約）</b> 利用者は、1か月前までに申し出ることにより、本契約を解約できる。</p>
+<p><b>第7条（協議）</b> 本契約に定めのない事項は、双方誠実に協議して定める。</p>
+<p class="small">※ 見本の文面です。正式な文面は弁護士の確認を経て決めます。</p>
+<p style="margin-top:20px">利用者　<mark>${v.co}</mark>　担当 <mark>${v.nm}</mark></p>`;
+  }
+  function readForm() {
+    const [plan, price] = $('#f_pl').value.split('|');
+    return { co: $('#f_co').value || '（会社名）', nm: $('#f_nm').value || '（お名前）', plan, price, start: $('#f_st').value, term: $('#f_tm').value };
+  }
+  const refresh = () => { $('#preview').innerHTML = contractText(readForm()); };
+  ['#f_co', '#f_nm', '#f_pl', '#f_st', '#f_tm'].forEach((s) => $(s).addEventListener('input', refresh));
+  refresh();
+  $('#toReview').addEventListener('click', () => { $('#msgCreate').textContent = '（見本）社内確認へ回しました。作った人とは別の担当者が「送ってよい」を押すまで、相手には送られません。'; });
+
+  // 署名ページ
+  $('#signDoc').innerHTML = contractText({ co: 'サンプル美容室（架空）', nm: '見本 花子', plan: '営業プラン', price: 6980, start: '2027-01-05', term: 1 });
+  let tries = 0;
+  $('#otpBtn').addEventListener('click', () => {
+    if ($('#otp').value === '123456') {
+      $('#p1').style.display = 'none'; $('#p2').style.display = 'block'; $('#s2').classList.add('on');
+    } else {
+      tries++; $('#otpMsg').textContent = tries >= 5 ? 'このリンクは使えなくなりました。運営にご連絡ください。' : `確認コードが違います（あと${5 - tries}回）`;
+      if (tries >= 5) $('#otpBtn').disabled = true;
+    }
+  });
+  $('#signDoc').addEventListener('scroll', (e) => {
+    const d = e.target; if (d.scrollTop + d.clientHeight >= d.scrollHeight - 4) { $('#readBtn').disabled = false; $('#readMsg').textContent = '最後まで確認しました。'; }
+  });
+  $('#readBtn').addEventListener('click', () => { $('#p2').style.display = 'none'; $('#p3').style.display = 'block'; $('#s3').classList.add('on'); });
+  const canSign = () => { $('#signBtn').disabled = !($('#agree').checked && $('#sigName').value.trim().length >= 2); };
+  $('#agree').addEventListener('change', canSign); $('#sigName').addEventListener('input', canSign);
+  $('#signBtn').addEventListener('click', () => { $('#p3').style.display = 'none'; $('#p4').style.display = 'block'; });
+</script>
+</body>
+</html>
