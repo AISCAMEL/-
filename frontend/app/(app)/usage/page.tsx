@@ -67,7 +67,7 @@ export default function UsagePage() {
   return (
     <div>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageTitle title="利用状況・原価" sub={`${data.month} の集計（${data.plan.label}プラン）`} />
+        <PageTitle title="利用状況・原価" sub={`${data.month} の集計（${data.plan.label}）`} />
         <div className="flex gap-2">
           <button onClick={() => downloadUsageCsv()}
             className="h-10 rounded-lg border px-4 text-sm hover:bg-gray-50">明細CSV</button>
