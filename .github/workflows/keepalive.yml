@@ -7,6 +7,11 @@
 #     LLM・Twilio などの課金APIは一切呼ばない。
 #   - 失敗したら Issue「[監視] バックエンド応答なし」を自動で立てる（GitHub の通知メールが届く）。
 #     復旧したらその Issue にコメントして自動で閉じる。
+#   - Render の入口が 429（回数制限）を返す時は、アプリの故障とは限らない（呼び出し元ごとの制限で、
+#     GitHub の実行環境は他の利用者とアドレスを共有しているため起きる）。間隔を空けて待ち、だめなら
+#     別の実行環境からもう一度確かめる。それでも届かない時は「確認できず」とし、失敗にはしない。
+#     ただし24時間以上いちども確認できていない時は Issue で知らせる（見落とし防止）。
+#   - 判定の中身は .github/scripts/uptime-check.sh（テストは test-uptime-check.sh）。
 #
 # 監視先 URL:
 #   既定値は本番バックエンド https://aioperator-backend-eks8.onrender.com
@@ -18,7 +23,7 @@
 # 重要な制約:
 #   - schedule（定期実行）は「既定ブランチ」に置いたワークフローしか動かない。
 #     このファイルを既定ブランチへ入れるまでは手動実行（workflow_dispatch）も既定ブランチからのみ。
-#   - GitHub の定期実行は混雑時に数分〜数十分遅れることがあり、15分を超えて空くとスリープする。
+#   - GitHub の定期実行は間引かれる（2026年12月の実績は1日4〜5回）ため、15分のスリープは防げていない。
 #     「確実に寝かせない」保証は無い（確実にしたいなら Render の有料プラン）。
 #   - 公開リポジトリでは60日間リポジトリに動きが無いと定期実行が自動停止される。
 #   - 公開リポジトリの標準ランナーは無料。非公開にした場合は無料枠(月2,000分)を超えうる
@@ -33,101 +38,116 @@ on:
 permissions:
   contents: read
   issues: write
+  actions: read
 
 concurrency:
   group: keepalive
   cancel-in-progress: false
 
+env:
+  # Repository variable があれば優先、無ければ本番URLを既定値として使う。
+  TARGET: ${{ vars.BACKEND_BASE_URL || 'https://aioperator-backend-eks8.onrender.com' }}
+
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 20
+    outputs:
+      state: ${{ steps.check.outputs.state }}
+      health: ${{ steps.check.outputs.health }}
+      ready: ${{ steps.check.outputs.ready }}
+      failed: ${{ steps.check.outputs.failed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Check /health and /ready (wake up if sleeping)
+        id: check
+        run: bash .github/scripts/uptime-check.sh
+
+  # 429 で届かなかった時だけ、別の実行環境（別のアドレス）からもう一度
+  ping-again:
+    needs: ping
+    if: needs.ping.outputs.state == 'limited'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      state: ${{ steps.check.outputs.state }}
+      health: ${{ steps.check.outputs.health }}
+      ready: ${{ steps.check.outputs.ready }}
+      failed: ${{ steps.check.outputs.failed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Check again from another runner
+        id: check
+        run: |
+          sleep 60
+          bash .github/scripts/uptime-check.sh
+
+  report:
+    needs: [ping, ping-again]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
-      # Repository variable があれば優先、無ければ本番URLを既定値として使う。
-      BASE: ${{ vars.BACKEND_BASE_URL || 'https://aioperator-backend-eks8.onrender.com' }}
       ISSUE_TITLE: '[監視] バックエンド応答なし／受付不可'
       ISSUE_LABEL: uptime-alert
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      STATE: ${{ needs.ping-again.outputs.state || needs.ping.outputs.state || 'down' }}
+      HEALTH: ${{ needs.ping-again.outputs.health || needs.ping.outputs.health }}
+      READY: ${{ needs.ping-again.outputs.ready || needs.ping.outputs.ready }}
+      FAILED: ${{ needs.ping-again.outputs.failed || needs.ping.outputs.failed }}
     steps:
-      - name: Check config
-        id: cfg
+      - name: Mark as confirmed
+        if: env.STATE == 'up'
+        run: date -u +%FT%TZ > uptime-ok.txt
+      - name: Remember the last confirmed time
+        if: env.STATE == 'up'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: uptime-ok.txt
+          key: uptime-ok-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Close alert issue on recovery
+        if: env.STATE == 'up'
         run: |
-          # 末尾の / を除去（"https://host/" と登録されても "//health" にならないように）
-          TARGET="${BASE%/}"
-          echo "TARGET=$TARGET" >> "$GITHUB_ENV"
-          if [ -z "$TARGET" ]; then
-            echo "::notice::監視先URLが空のため何もしません。"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "監視先: $TARGET"
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "応答を確認しました。"
+          num=$(gh issue list --label "$ISSUE_LABEL" --state open --json number --jq '.[0].number' 2>/dev/null || true)
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body "復旧を確認しました（$(date -u +%FT%TZ) UTC）。自動で閉じます。"
+            gh issue close "$num"
           fi
 
-      - name: Ping /health (wake up if sleeping)
-        id: health
-        if: steps.cfg.outputs.skip == 'false'
+      - name: Alert on failure, or when nothing could be confirmed for 24 hours
+        if: env.STATE != 'up'
         run: |
-          code=000
-          for i in 1 2 3 4 5 6; do
-            code=$(curl -s -o health.json -w '%{http_code}' --max-time 30 "$TARGET/health" || echo 000)
-            echo "attempt $i: /health -> $code"
-            [ "$code" = "200" ] && break
-            sleep 15
-          done
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          if [ "$code" = "200" ]; then
-            # 版・稼働時間だけ表示（秘密情報は /health に含まれない設計）
-            jq -c '{status, commit, branch, uptime_sec, db, llm_provider}' health.json || true
+          reason="バックエンドが応答しない、または /ready で不足が見つかりました。"
+          if [ "$STATE" = "limited" ]; then
+            last=$(gh cache list --key uptime-ok- --sort created_at --order desc --limit 1 --json createdAt --jq '.[0].createdAt // empty' 2>/dev/null || true)
+            if [ -n "$last" ] && [ "$(date -d "$last" +%s)" -gt "$(date -d '24 hours ago' +%s)" ]; then
+              echo "::notice title=今回は確認できず::Render の回数制限（429）で届きませんでした。最後に応答を確認できたのは $last です。"
+              exit 0
+            fi
+            reason="Render の回数制限（429）のため、24時間以上、応答を確認できていません（最後の確認: ${last:-記録なし}）。ブラウザで /health を開いて確かめてください。"
           fi
-
-      - name: Check /ready (DB reachable + required settings)
-        id: ready
-        if: steps.cfg.outputs.skip == 'false' && steps.health.outputs.code == '200'
-        run: |
-          code=$(curl -s -o ready.json -w '%{http_code}' --max-time 30 "$TARGET/ready" || echo 000)
-          echo "/ready -> $code"
-          if [ "$code" = "404" ]; then
-            # /ready が未デプロイ（旧バージョン）の場合は /health の結果だけで判定する
-            echo "::notice::/ready が未デプロイのため /health のみで判定します。"
-            rm -f ready.json
-            code=skip
-          else
-            jq -c '{status, failed, warnings, db}' ready.json || true
-          fi
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-
-      - name: Open or update alert issue on failure
-        if: steps.cfg.outputs.skip == 'false' && (steps.health.outputs.code != '200' || (steps.ready.outputs.code != '200' && steps.ready.outputs.code != 'skip'))
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEALTH: ${{ steps.health.outputs.code }}
-          READY: ${{ steps.ready.outputs.code }}
-        run: |
-          failed=""
-          [ -f ready.json ] && failed=$(jq -r '(.failed // []) | join(", ")' ready.json 2>/dev/null || true)
-          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          body="検知時刻(UTC): $(date -u +%FT%TZ)
+          body="$reason
+          検知時刻(UTC): $(date -u +%FT%TZ)
           /health: ${HEALTH:-未実行}
-          /ready: ${READY:-未実行} ${failed:+（不足: $failed）}
-          実行ログ: $run_url
+          /ready: ${READY:-未実行} ${FAILED:+（不足: $FAILED）}
+          実行ログ: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
 
           確認手順: Render ダッシュボードの Logs／Events、Supabase の稼働状態、Twilio の Debugger。
           （このIssueは監視ワークフローが自動作成。復旧すると自動で閉じます）"
-          gh label create "$ISSUE_LABEL" --repo "$GITHUB_REPOSITORY" --color B60205 --description '死活監視の自動アラート' 2>/dev/null || true
-          num=$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$ISSUE_LABEL" --state open --json number --jq '.[0].number' || true)
+          gh label create "$ISSUE_LABEL" --color B60205 --description '死活監視の自動アラート' 2>/dev/null || true
+          num=$(gh issue list --label "$ISSUE_LABEL" --state open --json number --jq '.[0].number' || true)
           if [ -z "$num" ]; then
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --label "$ISSUE_LABEL" --body "$body"
+            gh issue create --title "$ISSUE_TITLE" --label "$ISSUE_LABEL" --body "$body"
           else
             echo "既に Issue #$num が開いているため、通知の連投はしません。"
           fi
+          if [ "$STATE" = "limited" ]; then exit 0; fi
           exit 1
-
-      - name: Close alert issue on recovery
-        if: steps.cfg.outputs.skip == 'false' && steps.health.outputs.code == '200' && (steps.ready.outputs.code == '200' || steps.ready.outputs.code == 'skip')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          num=$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$ISSUE_LABEL" --state open --json number --jq '.[0].number' 2>/dev/null || true)
-          if [ -n "$num" ]; then
-            gh issue comment "$num" --repo "$GITHUB_REPOSITORY" --body "復旧を確認しました（$(date -u +%FT%TZ) UTC）。自動で閉じます。"
-            gh issue close "$num" --repo "$GITHUB_REPOSITORY"
-          fi
