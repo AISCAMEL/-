@@ -50,7 +50,7 @@ export default function InvoicePage() {
             <div className="border-b pb-1 text-xs text-gray-400">請求元</div>
             <div className="mt-2 font-semibold text-brand">AIオペレーター24</div>
             <div className="mt-1 text-xs text-gray-600">AI電話受付サービス</div>
-            <div className="text-xs text-gray-600">support@ai-operator24.com</div>
+            <div className="text-xs text-gray-600">info@aisjaltd.com</div>
           </div>
         </div>
 

@@ -223,7 +223,11 @@ export default function IndustryLanding({ params }: { params: { slug: string } }
             </Link>
           ))}
         </div>
-        <div className="mt-2"><Link href="/legal/tokushoho" className="hover:text-brand">特定商取引法に基づく表記</Link></div>
+        <div className="mt-2 flex flex-wrap justify-center gap-4">
+          <Link href="/legal/terms" className="hover:text-brand">利用規約</Link>
+          <Link href="/legal/privacy" className="hover:text-brand">プライバシーポリシー</Link>
+          <Link href="/legal/tokushoho" className="hover:text-brand">特定商取引法に基づく表記</Link>
+        </div>
       </footer>
     </main>
   );
