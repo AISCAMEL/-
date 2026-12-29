@@ -35,12 +35,12 @@ export default function PrivacyPage() {
         <p>本人からの保有個人データの開示・訂正・利用停止・削除のご請求には、法令に従い適切に対応します。下記窓口までご連絡ください。</p>
       </Section>
       <Section heading="8. お問い合わせ窓口">
-        <p>【要記入】株式会社〇〇　個人情報お問い合わせ窓口　support@ai-operator24.com</p>
+        <p>合同会社アイズ　個人情報お問い合わせ窓口　info@aisjaltd.com</p>
       </Section>
       <Section heading="9. 改定">
         <p>本ポリシーは必要に応じて改定します。重要な変更は当サイト上で通知します。</p>
       </Section>
-      <p className="mt-8 text-xs text-gray-400">制定日：【要記入】2026年〇月〇日</p>
+      <p className="mt-8 text-xs text-gray-400">制定日：2026年12月29日</p>
     </LegalShell>
   );
 }
