@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import Image from 'next/image';
+import { Photo } from '@/components/Photo';
 import { notFound } from 'next/navigation';
 import { INDUSTRIES, getIndustry } from '@/lib/industries';
 import Icon from '@/components/Icon';
@@ -56,8 +56,7 @@ export default function IndustryLanding({ params }: { params: { slug: string } }
   const t = THEMES[ind.slug] ?? { brand: '#2563eb', dark: '#1d4ed8', light: '#eaf1ff' };
   const themeVars = { '--brand': t.brand, '--brand-dark': t.dark, '--brand-light': t.light } as CSSProperties;
   const hasPhoto = ind.photo !== false;
-  const hero = `/images/hero/hero-${ind.slug}.jpg`;
-  const feature = `/images/feature/feature-${ind.slug}.jpg`;
+  const hero = `/images/hero/hero-${ind.slug}-1600.webp`;
 
   return (
     <main className="min-h-screen bg-white" style={themeVars}>
@@ -76,9 +75,9 @@ export default function IndustryLanding({ params }: { params: { slug: string } }
 
       {/* Hero（S/A：解決イメージ＋共感トーン。写真が無いジャンルは業種色グラデで代替） */}
       <section className="relative overflow-hidden" style={!hasPhoto ? { background: 'linear-gradient(135deg, var(--brand-dark), var(--brand))' } : undefined}>
-        {hasPhoto && <Image src={hero} alt={`${ind.name}の現場イメージ`} fill priority sizes="100vw" className="object-cover" />}
+        {hasPhoto && <Photo name={`hero-${ind.slug}`} alt={`${ind.name}の現場イメージ`} priority />}
         <div className="absolute inset-0" style={{ background: hasPhoto ? undefined : 'transparent' }} />
-        <div className={`absolute inset-0 ${hasPhoto ? 'bg-gradient-to-r from-black/75 via-black/55 to-black/25' : ''}`} />
+        <div className={`absolute inset-0 ${hasPhoto ? 'bg-gradient-to-r from-black/65 via-black/55 to-black/45 sm:via-black/45 sm:to-black/15' : ''}`} />
         <div className="relative mx-auto max-w-6xl px-6 py-24 text-white sm:py-32">
           <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1 text-sm font-medium backdrop-blur">
             <Icon name={ind.accent} size={16} /> {ind.name}に特化したAI電話受付
@@ -114,8 +113,8 @@ export default function IndustryLanding({ params }: { params: { slug: string } }
             <p className="text-base leading-relaxed text-gray-700 sm:text-lg">{ind.affinity}</p>
           </div>
           {hasPhoto ? (
-            <div className="overflow-hidden rounded-2xl border shadow-sm" style={{ borderColor: 'var(--brand-light)' }}>
-              <Image src={feature} alt={`${ind.name}でのAI電話受付イメージ`} width={1600} height={1200} className="h-full w-full object-cover" sizes="(max-width:1024px) 100vw, 50vw" />
+            <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border shadow-sm" style={{ borderColor: 'var(--brand-light)' }}>
+              <Photo name={`feature-${ind.slug}`} alt={`${ind.name}でのAI電話受付イメージ`} sizes="(max-width:1024px) 100vw, 50vw" />
             </div>
           ) : (
             <div className="flex aspect-[4/3] items-center justify-center rounded-2xl text-white" style={{ background: 'linear-gradient(135deg, var(--brand), var(--brand-dark))' }}>
@@ -199,7 +198,7 @@ export default function IndustryLanding({ params }: { params: { slug: string } }
       </section>
 
       {/* CTAバナー */}
-      <Banner image={hasPhoto ? feature : undefined} title={`${ind.name}の電話対応、AIにおまかせください。`} sub="まずは無料デモで、実際の受け答えをお試しいただけます。" />
+      <Banner image={hasPhoto ? `/images/feature/feature-${ind.slug}-1200.webp` : undefined} title={`${ind.name}の電話対応、AIにおまかせください。`} sub="まずは無料デモで、実際の受け答えをお試しいただけます。" />
 
       {/* A：Action（CTA） */}
       <section className="bg-brand py-16 text-center text-white">

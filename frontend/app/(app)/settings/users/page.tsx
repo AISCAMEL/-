@@ -8,14 +8,20 @@ import { Card, PageTitle, formatDateTime } from '@/components/ui';
 const ROLE_LABEL: Record<string, string> = { owner: 'オーナー', admin: '管理者', staff: 'スタッフ' };
 
 export default function UsersPage() {
-  const [users, setUsers] = useState<any[]>([]);
+  // null＝まだ読み込んでいない（空の一覧と区別する）
+  const [users, setUsers] = useState<any[] | null>(null);
+  const [loadError, setLoadError] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('staff');
   const [error, setError] = useState('');
   const myRole = getSession()?.role;
 
-  function load() { api.users().then(setUsers).catch((e) => setError(String(e))); }
+  function load() {
+    setLoadError('');
+    api.users().then((r) => setUsers(Array.isArray(r) ? r : []))
+      .catch((e) => setLoadError(parseErr(e)));
+  }
   useEffect(() => { load(); }, []);
 
   async function add(e: React.FormEvent) {
@@ -82,8 +88,9 @@ export default function UsersPage() {
         </p>
       </Card>
 
-      <Card className="p-0">
-        <table className="w-full text-sm">
+      <Card className="overflow-x-auto p-0">
+        {users && users.length > 0 && <p className="border-b px-4 py-2 text-xs text-gray-500">{users.length}人のメンバー</p>}
+        <table className={`w-full text-sm ${users?.length ? "min-w-[680px]" : ""}`}>
           <thead className="border-b text-left text-xs text-gray-500">
             <tr>
               <th className="px-4 py-3">氏名</th>
@@ -95,7 +102,22 @@ export default function UsersPage() {
             </tr>
           </thead>
           <tbody>
-            {users.map((u) => (
+            {users === null && !loadError && (
+              <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-500" role="status">
+                <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-brand align-[-3px]" />
+                メンバーを読み込んでいます…（最初の表示は1分ほどかかることがあります）
+              </td></tr>
+            )}
+            {loadError && (
+              <tr><td colSpan={6} className="px-4 py-8 text-center text-red-700" role="alert">
+                メンバーを読み込めませんでした（{loadError}）。
+                <button onClick={load} className="ml-2 underline">もう一度読み込む</button>
+              </td></tr>
+            )}
+            {users?.length === 0 && !loadError && (
+              <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-500">メンバーはまだ登録されていません。</td></tr>
+            )}
+            {(users ?? []).map((u) => (
               <tr key={u.id} className={`border-b last:border-0 ${u.is_active ? '' : 'opacity-50'}`}>
                 <td className="px-4 py-3 font-medium">{u.name || '—'}</td>
                 <td className="px-4 py-3 text-gray-600">{u.email}</td>

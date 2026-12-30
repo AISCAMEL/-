@@ -6,6 +6,9 @@ import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { clearSession, getSession, type Session } from '@/lib/auth';
+import { api } from '@/lib/api';
+
+const ROLE_LABEL: Record<string, string> = { owner: 'オーナー', admin: '管理者', staff: 'スタッフ', super_admin: '運営（全体管理）' };
 
 // テナント（店舗・企業）向けナビ
 const tenantNav = [
@@ -43,6 +46,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [session, setSessionState] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [myName, setMyName] = useState('');
 
   useEffect(() => {
     const s = getSession();
@@ -52,6 +56,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     setSessionState(s);
     setReady(true);
+    // ログイン中の人の氏名。メンバー一覧を見られる権限のときだけ引き当てる（取れなければメールだけ表示）。
+    if (s.email && ['owner', 'admin'].includes(s.role)) {
+      api.users().then((list) => {
+        const me = (list ?? []).find((u) => String(u.email).toLowerCase() === s.email!.toLowerCase());
+        if (me?.name) setMyName(me.name);
+      }).catch(() => { /* 表示だけの情報なので無視 */ });
+    }
   }, [router]);
 
   // ページ遷移したらモバイルメニューを閉じる
@@ -118,7 +129,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <div className="flex-1">
+      <div className="min-w-0 flex-1">
         {/* モバイルヘッダ（ハンバーガー） */}
         <header className="flex items-center justify-between border-b bg-white px-4 py-3 md:hidden">
           <button onClick={() => setMenuOpen(true)} aria-label="メニュー" className="flex flex-col gap-1 p-1">
@@ -129,6 +140,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <span className="font-bold text-brand"><BrandName /></span>
           <button onClick={logout} className="text-xs text-brand">ログアウト</button>
         </header>
+        {/* ログイン中の人と権限 */}
+        <div className="flex items-center justify-end gap-2 border-b bg-white px-4 py-2 text-xs text-gray-600 sm:px-6" aria-label="ログイン中のアカウント">
+          <span className="text-gray-400">ログイン中</span>
+          {myName && <span className="font-medium text-gray-900">{myName}</span>}
+          <span className="min-w-0 truncate">{session?.email ?? 'メール不明'}</span>
+          <span className="shrink-0 rounded-full bg-brand-light px-2.5 py-0.5 font-medium text-brand">{ROLE_LABEL[session?.role ?? ''] ?? session?.role}</span>
+        </div>
         <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
       </div>
     </div>

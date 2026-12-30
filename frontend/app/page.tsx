@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import Image from 'next/image';
+import { Photo } from '@/components/Photo';
 import ChatWidget from '@/components/ChatWidget';
 import Icon from '@/components/Icon';
 import type { IconName } from '@/components/Icon';
@@ -56,7 +56,7 @@ const CANNOT = ['査定額・買取額の確約や金額の最終判断', '車�
 const USE_SCENES = ['商談・試乗対応中にかかってきた新規電話の一次受けに', '営業時間外・定休日の査定/車検予約の受け皿に', '繁忙期・セール時の問い合わせ集中の負担軽減に'];
 
 export default function LandingPage() {
-  const hero = '/images/hero/hero-top.jpg';
+  const hero = '/images/hero/hero-top-1600.webp';
   return (
     <main className="min-h-screen bg-white">
       {/* Header */}
@@ -75,8 +75,8 @@ export default function LandingPage() {
 
       {/* Hero（背景写真＋グラデ＋白文字） */}
       <section className="relative overflow-hidden">
-        <Image src={hero} alt="接客中もAIがお客様の電話に応答するイメージ" fill priority sizes="100vw" className="object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/65 via-black/50 to-black/70" />
+        <Photo name="hero-top" alt="接客中もAIがお客様の電話に応答するイメージ" priority />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/40 to-black/50" />
         <div className="relative mx-auto max-w-6xl px-6 py-24 text-center text-white sm:py-32">
           <span className="inline-block rounded-full bg-white/15 px-4 py-1 text-sm font-medium backdrop-blur">自動車業界に特化したAI電話受付</span>
           <h1 className="mt-4 text-4xl font-bold leading-tight text-white drop-shadow-lg sm:text-5xl">商談中の1本の電話が、<br />査定・車検・成約のチャンスに。</h1>
@@ -109,8 +109,8 @@ export default function LandingPage() {
             <div className="mb-3 inline-block rounded-full bg-brand-light px-3 py-1 text-xs font-bold text-brand">現場の事情、わかります</div>
             <p className="text-base leading-relaxed text-gray-700 sm:text-lg">自動車の現場では、一本の電話が査定・車検・成約に直結します。けれど接客・試乗・整備の最中は、どうしても手が離せない——。かといって出なければ、せっかくの問い合わせは他店へ。人を増やすのも簡単ではない。その板挟みを、現場の方ほどよくご存知のはずです。</p>
           </div>
-          <div className="overflow-hidden rounded-2xl border border-brand-light shadow-sm">
-            <Image src="/images/feature/feature-top.jpg" alt="整備工場併設の店舗で商談・受付するイメージ" width={1600} height={1200} className="h-full w-full object-cover" sizes="(max-width:1024px) 100vw, 50vw" />
+          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-brand-light shadow-sm">
+            <Photo name="feature-top" alt="整備工場併設の店舗で商談・受付するイメージ" sizes="(max-width:1024px) 100vw, 50vw" />
           </div>
         </div>
       </section>
